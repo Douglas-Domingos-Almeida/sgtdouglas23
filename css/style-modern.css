@@ -942,10 +942,11 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 .testimonials-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   align-items: stretch;
   justify-content: center;
-  gap: 22px;
-  width: min(1440px, calc(100% - 80px));
+  gap: 20px;
+  width: min(1280px, calc(100% - 48px));
   max-width: none;
   margin: 0 auto;
   padding: 0;
@@ -958,7 +959,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   overflow: hidden;
   height: 100%;
   min-height: 420px;
-  padding: clamp(16px, 1.5vw, 24px);
+  padding: clamp(14px, 1.3vw, 20px);
   border: 2px solid #d0aa35;
   border-radius: 32px;
   background: var(--paper);
@@ -1013,7 +1014,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 }
 
 .testimonial-card__portrait {
-  width: clamp(134px, 44%, 164px);
+  width: clamp(124px, 48%, 152px);
   aspect-ratio: 1;
   height: auto;
   margin: 0 0 18px;
@@ -1098,7 +1099,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   min-height: 96px;
   place-items: center;
   margin: 4px 0 0;
-  padding: 24px 34px 26px;
+  padding: 24px 24px 26px;
   overflow: hidden;
   border: 0;
   border-radius: 20px;
@@ -1159,7 +1160,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   padding: 0;
   color: var(--navy);
   font-family: Arial, Helvetica, sans-serif;
-  font-size: clamp(0.72rem, 0.78vw, 0.88rem);
+  font-size: clamp(0.8rem, 0.9vw, 0.9rem);
   font-style: normal;
   text-align: center;
 }
@@ -1194,14 +1195,14 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 
 .testimonial-card__view {
   display: inline-flex;
-  min-height: 46px;
+  min-height: 44px;
   width: fit-content;
   max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: 7px;
   margin: 2px auto 0;
-  padding: 8px 16px;
+  padding: 8px 12px;
   border: 2px solid #d1ab3f;
   border-radius: 999px;
   background: var(--green-dark);
@@ -1210,7 +1211,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
   transition: background 0.2s ease, transform 0.2s ease;
 }
 
@@ -1221,6 +1222,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 
 .testimonial-card__view > span {
   display: grid;
+  flex-shrink: 0;
   width: 21px;
   height: 21px;
   place-items: center;
@@ -4792,7 +4794,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   }
 }
 
-@media (max-width: 1199px) {
+@media (max-width: 1023.98px) {
   .testimonials-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 24px;

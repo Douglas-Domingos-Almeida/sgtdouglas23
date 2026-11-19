@@ -129,6 +129,13 @@ por senhas individuais fortes antes de disponibilizar o sistema publicamente.
 
 ## Configuração de implantação
 
+### Grid de depoimentos
+
+A listagem usa 4 colunas a partir de 1024 px, 2 colunas entre 768 e 1023 px
+e 1 coluna em telas menores. Com 8 depoimentos, o desktop forma um grid 4×2,
+com linhas de altura uniforme e largura total limitada a 1280 px.
+Não são criados registros fictícios nem ocultados depoimentos adicionais.
+
 ### Site público somente para consulta
 
 Execute `npm run build:public` e publique somente a pasta `dist` no Vercel. Esse build
