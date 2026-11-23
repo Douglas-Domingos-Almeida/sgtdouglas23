@@ -16,6 +16,10 @@ const collections = {
   depoimentos: {
     table: 'depoimentos',
     fields: ['source', 'subject', 'quote', 'publicationDate']
+  },
+  videos: {
+    table: 'videos',
+    fields: ['title', 'url', 'description', 'createdAt']
   }
 };
 
@@ -58,6 +62,15 @@ const tableDefinitions = {
     subject TEXT NULL,
     quote TEXT NULL,
     publicationDate VARCHAR(10) NULL,
+    extra_json LONGTEXT NOT NULL
+  )`,
+  videos: `(
+    id VARCHAR(191) NOT NULL PRIMARY KEY,
+    id_type VARCHAR(6) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    url TEXT NOT NULL,
+    description TEXT NULL,
+    createdAt VARCHAR(30) NOT NULL,
     extra_json LONGTEXT NOT NULL
   )`
 };

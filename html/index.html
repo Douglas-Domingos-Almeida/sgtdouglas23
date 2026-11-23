@@ -6,13 +6,12 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../css/style-modern.css?v=20261115-acesso-glass">
+  <link rel="stylesheet" href="../css/style-modern.css?v=20261204-matching-faces">
 </head>
 <body>
   <header class="site-header site-header--home">
     <div class="site-header__art">
       <img class="site-header__art-image" src="../imagens/Cabe%C3%A7alho%20UCA%20sem%20painel%20central.png?v=20261116-logo-clean" alt="Cabeçalho da UCA Master: UNIÃO CATARINENSE DE ATLETISMO, quatro atletas na pista e efeitos luminosos.">
-      <img class="site-header__art-logo" src="../imagens/Simbolo%20da%20UCA%20(1).png?v=668f844a2523" alt="Símbolo da UCA Time Master">
       <a class="site-header__brand" href="#" aria-label="UCA Master - início"></a>
     </div>
 
@@ -86,29 +85,72 @@
       <p class="site-search__status" role="status" hidden></p>
     </form>
   </header>
-    <dialog class="admin-auth-dialog" id="adminAuthDialog" aria-labelledby="adminAuthTitle">
-      <form class="admin-auth-dialog__form" id="adminAuthForm">
-        <h2 id="adminAuthTitle">Acesso UCA<br>Administrador / Membros</h2>
-        <p class="admin-auth-dialog__notice"><strong>Acesso restrito a membros</strong><br><small>(Não tem uma conta? Solicite seu cadastro com o administrador)</small></p>
-        <label for="adminAuthUsername">Data de nascimento (conforme a planilha)</label>
-        <input id="adminAuthUsername" name="username" type="text" autocomplete="username" maxlength="100" required>
-        <label for="adminAuthPassword">BRA (conforme a planilha)</label>
-        <div class="admin-auth-dialog__password-wrap">
-          <input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" required>
-          <button class="admin-auth-dialog__password-toggle" type="button" data-password-visibility aria-pressed="false" aria-label="Mostrar senha" title="Mostrar senha">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-              <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-              <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
-              <path class="admin-auth-dialog__password-slash" d="M5 19 19 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
-          </button>
+    <dialog class="admin-auth-dialog" id="adminAuthDialog" aria-labelledby="adminAuthTitle" tabindex="-1">
+      <div class="admin-auth-dialog__scene" data-auth-scene>
+        <div class="admin-auth-dialog__flipper" data-auth-flipper>
+          <section class="admin-auth-dialog__face admin-auth-dialog__face--front" data-auth-face-front>
+            <form class="admin-auth-dialog__form" id="adminAuthForm">
+              <h2 id="adminAuthTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">Administrador / Membros</span></h2>
+              <label for="adminAuthUsername">Login</label>
+              <input id="adminAuthUsername" name="username" type="text" autocomplete="username" aria-label="Login, data de nascimento conforme a planilha" placeholder="Data de nascimento" maxlength="100" required>
+              <label for="adminAuthPassword">Senha</label>
+              <div class="admin-auth-dialog__password-wrap">
+                <input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" aria-label="Senha, BRA conforme a planilha" placeholder="BRA" required>
+                <button class="admin-auth-dialog__password-toggle" type="button" data-password-visibility aria-pressed="false" aria-label="Mostrar BRA" title="Mostrar BRA">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                    <path class="admin-auth-dialog__password-slash" d="M5 19 19 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              </div>
+              <p class="admin-auth-dialog__status" id="adminAuthStatus" role="status" aria-live="polite"></p>
+              <div class="admin-auth-dialog__actions">
+                <button class="button button--primary" type="submit">Autorização para Cadastro</button>
+                <button class="button button--secondary" type="button" data-auth-home>Voltar à Página Inicial</button>
+              </div>
+              <button class="admin-auth-dialog__access-help-link" type="button" data-auth-help-open>Como solicitar acesso?</button>
+            </form>
+          </section>
+
+          <section class="admin-auth-dialog__face admin-auth-dialog__face--front admin-auth-dialog__face--back" data-auth-face-second aria-hidden="true" inert hidden>
+            <form class="admin-auth-dialog__form" id="adminAuthSecondForm">
+              <h2 id="adminAuthSecondTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">Administrador / Membros</span></h2>
+              <p>Cadastro de novo membro</p>
+              <label for="adminMemberName">Nome</label>
+              <input id="adminMemberName" name="name" type="text" autocomplete="name" maxlength="200" required>
+              <label for="adminMemberBirthDate">Data de nascimento</label>
+              <input id="adminMemberBirthDate" name="birthDate" type="text" inputmode="numeric" placeholder="DD/MM/AAAA" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" maxlength="10" required>
+              <div class="admin-auth-dialog__member-row">
+                <label for="adminMemberBra">BRA</label>
+                <label for="adminMemberState">UF</label>
+                <input id="adminMemberBra" name="bra" type="text" maxlength="100" required>
+                <input id="adminMemberState" name="state" type="text" maxlength="2" pattern="[A-Za-z]{2}" required>
+              </div>
+              <p class="admin-auth-dialog__status" role="status" aria-live="polite"></p>
+              <div class="admin-auth-dialog__actions">
+                <button class="button button--primary" type="submit">Cadastrar membro</button>
+                <button class="button button--secondary" type="button" data-auth-home>Voltar à Página Inicial</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="admin-auth-dialog__face admin-auth-dialog__face--back" data-auth-face-back aria-hidden="true" inert>
+            <div class="admin-auth-dialog__form admin-auth-dialog__help" data-auth-help-panel>
+              <h2 id="adminAuthHelpTitle" tabindex="-1">Como solicitar acesso</h2>
+              <p class="admin-auth-dialog__help-intro">O acesso é liberado pela administração da UCA. Esta tela não realiza cadastro público nem cria contas automaticamente.</p>
+              <ol class="admin-auth-dialog__help-steps">
+                <li><strong>Procure a administração da UCA.</strong><span>Solicite a validação do seu vínculo como membro.</span></li>
+                <li><strong>Confirme os dados da planilha.</strong><span>Informe D. NASC e BRA exatamente como estão registrados.</span></li>
+                <li><strong>Solicite a autorização.</strong><span>Após validar os dados, o sistema libera automaticamente os cadastros de conteúdo.</span></li>
+              </ol>
+              <p class="admin-auth-dialog__help-note">Correções ou dúvidas sobre os dados devem ser tratadas com a administração da UCA.</p>
+              <button class="button button--primary admin-auth-dialog__help-return" type="button" data-auth-help-back>Voltar ao acesso</button>
+            </div>
+          </section>
         </div>
-        <p class="admin-auth-dialog__status" id="adminAuthStatus" role="status" aria-live="polite"></p>
-        <div class="admin-auth-dialog__actions">
-          <button class="button button--secondary" type="button" data-auth-home>Voltar à página inicial</button>
-          <button class="button button--primary" type="submit">Entrar</button>
-        </div>
-      </form>
+      </div>
+
       <section class="admin-auth-dialog__form" id="adminAuthAccount" aria-labelledby="adminAuthAccountTitle" hidden>
         <h2 id="adminAuthAccountTitle">Minha conta</h2>
         <p>Usuário: <strong data-auth-username></strong></p>
@@ -122,15 +164,16 @@
           </div>
         </form>
         <p class="admin-auth-dialog__status" id="adminAuthAccountStatus" role="status" aria-live="polite"></p>
+        <button class="button button--primary" type="button" data-auth-member-registration hidden>Cadastrar membro</button>
         <button class="button button--secondary" type="button" data-admin-logout>Encerrar sessão</button>
       </section>
     </dialog>
 
     <script src="../js/text-utils.js?v=20261021-dry-refactor"></script>
-    <script src="../js/main.js?v=20261117-cadastro-video"></script>
+    <script src="../js/main.js?v=20261201-content-menu"></script>
     <script src="../js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="../js/news.js?v=20261024-news-badges" defer></script>
-    <script type="module" src="../js/admin-auth.js?v=20261115-acesso-glass"></script>
+    <script type="module" src="../js/admin-auth.js?v=20261208-logout-home"></script>
     <script type="module" src="../js/competitions.js?v=20261026-competitions-v3"></script>
 
   <section class="testimonial-registration page__view page__view--hidden page" data-view="cadastro-video" aria-hidden="true" inert>
@@ -142,7 +185,7 @@
       </div>
       <div class="testimonial-registration__field">
         <label for="video-url">Link do vídeo (YouTube ou arquivo MP4)</label>
-        <input id="video-url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=..." required>
+        <input id="video-url" name="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..." required>
       </div>
       <div class="testimonial-registration__field">
         <label for="video-description">Descrição</label>
@@ -369,6 +412,7 @@
           </div>
         </div>
 
+        <p data-registered-video-status role="status" hidden></p>
         <div class="juntos-podemos-videos__gallery" aria-label="Vídeos recentes de atletismo Master">
           <article class="juntos-podemos-videos__card">
             <button class="juntos-podemos-videos__open" type="button" data-video-title="Bill Collins M65 world record in 100" aria-label="Reproduzir vídeo: Bill Collins M65 world record in 100">
@@ -605,8 +649,7 @@
 
     <section class="transformar-faq" aria-labelledby="faq-title">
       <div class="transformar-faq__container">
-        <div class="transformar-faq__brand" aria-label="Logo da UCA Master">
-          <img src="../imagens/Simbolo%20da%20UCA%20(1).png?v=668f844a2523" alt="Símbolo da UCA" class="transformar-faq__logo">
+        <div class="transformar-faq__brand">
           <p class="transformar-faq__tagline">Uma vez UCA, sempre UCA!</p>
         </div>
 
@@ -760,12 +803,6 @@
     </section>
     <section class="registration-card" aria-labelledby="page-title">
       <section class="registration-card__hero">
-        <figure class="registration-card__brand">
-          <img src="../imagens/Simbolo%20da%20UCA%20(1).png?v=668f844a2523" alt="Símbolo da UCA" class="logo">
-        </figure>
-
-        <span class="registration-card__divider" aria-hidden="true"></span>
-
         <section class="registration-card__content">
           <span class="section-heading__kicker">Faça parte da equipe</span>
           <h1 id="page-title">Cadastro de <span>Atleta</span></h1>

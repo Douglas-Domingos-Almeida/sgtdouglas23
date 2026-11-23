@@ -1165,8 +1165,10 @@ function initJuntosPodemosVideos() {
   const mainStatus = section.querySelector('[data-main-video-status]');
   const mainSource = mainPlayer?.querySelector('source');
   const mainTitle = section.querySelector('[data-main-video-title]');
+  const gallery = section.querySelector('.juntos-podemos-videos__gallery');
+  const registeredStatus = section.querySelector('[data-registered-video-status]');
 
-  if (!mainPlayer || !mainSource || !mainStatus || !mainTitle) return;
+  if (!mainPlayer || !mainSource || !mainStatus || !mainTitle || !gallery || !registeredStatus) return;
 
   mainSource.src = juntosPodemosVideoUrls.velocista;
   mainPlayer.load();
@@ -1192,6 +1194,23 @@ function initJuntosPodemosVideos() {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest('.juntos-podemos-videos__open');
     if (!button) return;
+
+    if (button.dataset.registeredVideo) {
+      const request = ++playbackRequest;
+      mainPlayer.pause();
+      mainPlayer.muted = false;
+      mainSource.src = button.dataset.registeredVideo;
+      mainTitle.textContent = button.dataset.videoTitle;
+      mainPlayer.setAttribute('aria-label', button.dataset.videoTitle);
+      mainPlayer.load();
+      setStatus(mainStatus, 'Iniciando vídeo...');
+      mainPlayer.play().catch(() => {
+        if (request === playbackRequest) {
+          setStatus(mainStatus, 'Não foi possível iniciar o vídeo. Use o controle reproduzir para tentar novamente.');
+        }
+      });
+      return;
+    }
 
     const selectedPreview = button.querySelector('[data-video-preview]');
     const selectedSource = selectedPreview?.querySelector('source');
@@ -1259,6 +1278,80 @@ function initJuntosPodemosVideos() {
   } else {
     previews.forEach(loadPreview);
   }
+
+  let galleryRequest = 0;
+  async function loadRegisteredVideos() {
+    const request = ++galleryRequest;
+    try {
+      if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
+      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/videos'), {
+        headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (!response.ok) throw new Error(`A API respondeu com o status ${response.status}.`);
+      const videos = await response.json();
+      if (!Array.isArray(videos)) throw new Error('A lista de vídeos recebida é inválida.');
+      if (request !== galleryRequest) return;
+      const cards = videos.map((video) => {
+        if (!video || typeof video.title !== 'string' || typeof video.url !== 'string') {
+          throw new Error('A lista contém um vídeo inválido.');
+        }
+        const url = new URL(video.url);
+        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('O link de um vídeo é inválido.');
+        const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)
+          && (url.pathname === '/watch' && /^[a-zA-Z0-9_-]{11}$/.test(url.searchParams.get('v') || '')
+            || /^\/(?:shorts|embed|live)\/[a-zA-Z0-9_-]{11}$/.test(url.pathname))
+          || url.hostname === 'youtu.be' && /^\/[a-zA-Z0-9_-]{11}$/.test(url.pathname);
+        if (!youtube && !/\.mp4$/i.test(url.pathname)) throw new Error('O link de um vídeo é inválido.');
+        const card = document.createElement('article');
+        card.className = 'juntos-podemos-videos__card';
+        card.dataset.registeredVideoCard = '';
+        const control = document.createElement(youtube ? 'a' : 'button');
+        control.className = 'juntos-podemos-videos__open';
+        if (youtube) {
+          control.href = url.href;
+          control.target = '_blank';
+          control.rel = 'noopener noreferrer';
+          control.setAttribute('aria-label', `Abrir vídeo no YouTube: ${video.title}`);
+          // YouTube links navigate rather than entering the local MP4 player.
+          control.classList.remove('juntos-podemos-videos__open');
+          control.classList.add('juntos-podemos-videos__registered-link');
+        } else {
+          control.type = 'button';
+          control.dataset.registeredVideo = url.href;
+          control.dataset.videoTitle = video.title;
+          control.setAttribute('aria-label', `Reproduzir vídeo: ${video.title}`);
+        }
+        const thumbnail = document.createElement('span');
+        thumbnail.className = 'juntos-podemos-videos__thumbnail';
+        const label = document.createElement('span');
+        label.className = 'juntos-podemos-videos__thumbnail-fallback';
+        label.textContent = youtube ? 'Abrir no YouTube' : video.title;
+        const play = document.createElement('span');
+        play.className = 'juntos-podemos-videos__play';
+        play.setAttribute('aria-hidden', 'true');
+        thumbnail.append(label, play);
+        control.append(thumbnail);
+        const title = document.createElement('h3');
+        title.textContent = video.title;
+        card.append(control, title);
+        if (typeof video.description === 'string' && video.description) {
+          const description = document.createElement('p');
+          description.textContent = video.description;
+          card.append(description);
+        }
+        return card;
+      });
+      gallery.querySelectorAll('[data-registered-video-card]').forEach((card) => card.remove());
+      gallery.prepend(...cards);
+      setStatus(registeredStatus, '');
+    } catch (error) {
+      if (request !== galleryRequest) return;
+      console.error('Não foi possível carregar os vídeos cadastrados.', error);
+      setStatus(registeredStatus, 'Não foi possível carregar os vídeos cadastrados. Verifique a conexão e tente novamente.');
+    }
+  }
+  window.addEventListener('uca-videos-change', loadRegisteredVideos);
+  loadRegisteredVideos();
 }
 
 function initVideoRegistration() {
@@ -1270,11 +1363,34 @@ function initVideoRegistration() {
     status.textContent = '';
   });
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
-    // O cadastro de vídeos ainda não possui gravação no backend.
-    status.textContent = 'Vídeo validado, mas ainda não foi salvo: o cadastro de vídeos ainda não está conectado ao servidor.';
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    status.textContent = 'Salvando vídeo...';
+    try {
+      if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
+      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/videos'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          title: form.elements.namedItem('title').value,
+          url: form.elements.namedItem('url').value,
+          description: form.elements.namedItem('description').value
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || `A API respondeu com o status ${response.status}.`);
+      form.reset();
+      status.textContent = 'Vídeo salvo. Consulte a galeria de vídeos.';
+      window.dispatchEvent(new Event('uca-videos-change'));
+    } catch (error) {
+      console.error('Não foi possível salvar o vídeo.', error);
+      status.textContent = `Não foi possível salvar o vídeo: ${error.message}`;
+    } finally {
+      submit.disabled = false;
+    }
   });
 
   form.querySelector('[data-video-registration-cancel]').addEventListener('click', () => {

@@ -66,7 +66,8 @@ export default defineConfig(({ mode }) => {
             const database = {
               depoimentos: await store.list('depoimentos'),
               noticias: await store.list('noticias'),
-              competicoes: await store.list('competicoes')
+              competicoes: await store.list('competicoes'),
+              videos: await store.list('videos')
             };
             for (const [collection, records] of Object.entries(createPublicSnapshot(database))) {
               this.emitFile({

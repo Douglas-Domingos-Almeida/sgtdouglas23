@@ -6,6 +6,8 @@ const { isVisibleNews, publicNews } = require('./public-news');
 const { MysqlStore } = require('./mysql-store');
 const { loadMysqlConfig } = require('./mysql-config');
 const { authenticateAssociado } = require('./associados-auth');
+const { validateAssociado, createAssociado } = require('./associados-registration');
+const { validateVideo } = require('./video-validation');
 
 const server = jsonServer.create();
 const databasePath = process.env.DB_PATH
@@ -220,6 +222,7 @@ server.use(express.json({ limit: '3mb', strict: true }));
 server.use(async (request, response, next) => {
   if (request.path === '/auth/session' && request.method === 'GET') {
     const session = getSession(request);
+    if (!session && getSessionToken(request)) clearSessionCookie(response);
     response.setHeader('Cache-Control', 'no-store');
     response.json(session
       ? {
@@ -250,6 +253,11 @@ server.use(async (request, response, next) => {
       return;
     }
 
+    const initialSession = getSession(request);
+    if (!initialSession && getSessionToken(request)) {
+      response.status(401).json({ message: 'A sessão foi encerrada ou expirou. Atualize a página e entre novamente.' });
+      return;
+    }
     let user;
     try {
       user = await authenticateAssociado(dataStore.pool, username, password);
@@ -264,23 +272,37 @@ server.use(async (request, response, next) => {
     }
 
     loginAttempts.delete(request.socket.remoteAddress || 'unknown');
+    const currentSession = getSession(request);
+    if (initialSession && !currentSession) {
+      response.status(401).json({ message: 'A sessão foi encerrada ou expirou. Entre novamente.' });
+      return;
+    }
+    if (currentSession?.validatedMemberIds.has(user.memberId)) {
+      response.setHeader('Cache-Control', 'no-store');
+      response.status(409).json({ message: 'Membro já cadastrado.' });
+      return;
+    }
     for (const [tokenHash, activeSession] of sessions) {
       if (activeSession.expiresAt <= Date.now()) sessions.delete(tokenHash);
     }
-    if (sessions.size >= 10000) {
+    if (!currentSession && sessions.size >= 10000) {
       response.status(503).json({ message: 'O serviço administrativo atingiu o limite de sessões. Tente novamente mais tarde.' });
       return;
     }
     const token = crypto.randomBytes(32).toString('hex');
     const csrfToken = crypto.randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + sessionDurationMs;
+    const expiresAt = currentSession ? currentSession.expiresAt : Date.now() + sessionDurationMs;
+    const validatedMemberIds = new Set(currentSession ? currentSession.validatedMemberIds : []);
+    validatedMemberIds.add(user.memberId);
     sessions.set(crypto.createHash('sha256').update(token).digest('hex'), {
       username: user.username,
       role: user.role,
       csrfToken,
-      expiresAt
+      expiresAt,
+      validatedMemberIds
     });
-    setSessionCookie(response, token, Math.floor(sessionDurationMs / 1000));
+    if (currentSession) sessions.delete(currentSession.tokenHash);
+    setSessionCookie(response, token, Math.ceil((expiresAt - Date.now()) / 1000));
     response.setHeader('Cache-Control', 'no-store');
     response.json({ authenticated: true, username: user.username, role: user.role, csrfToken });
     return;
@@ -321,6 +343,68 @@ server.use((request, response, next) => {
     return;
   }
   next();
+});
+
+server.use(async (request, response, next) => {
+  if (request.path !== '/associados' || request.method !== 'POST') {
+    next();
+    return;
+  }
+  const session = getSession(request);
+  if (!session || session.role !== 'admin') {
+    response.status(403).json({ message: 'Somente administradores podem cadastrar membros.' });
+    return;
+  }
+  let associado;
+  try {
+    associado = validateAssociado(request.body);
+  } catch (error) {
+    response.status(400).json({ message: error.message });
+    return;
+  }
+  try {
+    await createAssociado(dataStore.pool, associado);
+    response.status(201).json({ message: 'Membro cadastrado com sucesso.' });
+  } catch (error) {
+    if (error.code === 'ASSOCIADO_DUPLICATE') {
+      response.status(409).json({ message: error.message });
+      return;
+    }
+    next(error);
+  }
+});
+
+server.use(async (request, response, next) => {
+  if (!/^\/videos\/?$/.test(request.path)) {
+    next();
+    return;
+  }
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    if (request.method === 'GET') {
+      const videos = await dataStore.list('videos');
+      videos.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      response.json(videos.map(({ id, title, url, description, createdAt }) => ({
+        id, title, url, description, createdAt
+      })));
+      return;
+    }
+    if (request.method === 'POST') {
+      let video;
+      try {
+        video = validateVideo(request.body);
+      } catch (error) {
+        response.status(400).json({ message: error.message });
+        return;
+      }
+      const created = await dataStore.create('videos', { ...video, createdAt: new Date().toISOString() });
+      response.status(201).json(created);
+      return;
+    }
+    response.status(405).json({ message: 'Método não permitido.' });
+  } catch (error) {
+    next(error);
+  }
 });
 
 server.use(async (request, response, next) => {

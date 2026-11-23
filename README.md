@@ -60,7 +60,7 @@ npm --prefix BackEnd run associados:import
 O importador lê a aba original com Python, preserva os quatro campos como texto e adiciona
 `linha_planilha` para preservar a ordem. Linhas vazias dentro dos dados são preservadas;
 as células vazias ilimitadas ao final da grade não são importadas. Se a tabela já existir,
-o comando interrompe sem sobrescrevê-la. A API precisa de permissão de leitura nessa tabela.
+o comando interrompe sem sobrescrevê-la. A API precisa de permissões de leitura e inserção nessa tabela.
 Se a importação falhar após criar a tabela, ela permanecerá vazia; examine-a antes de tentar
 novamente. Para outro arquivo, acrescente seu caminho após `--`.
 
@@ -119,6 +119,21 @@ npm run dev
 
 Em **Acesso UCA**, informe `D. NASC` e `BRA` exatamente como estão na planilha. Apenas o
 registro cujo BRA é `ADMBRA 0460` recebe o perfil de administrador; os demais são membros.
+Após cada acesso válido, a tela gira e apresenta outra tela de acesso idêntica,
+com os campos vazios para novo preenchimento. Durante a sessão, um membro já
+validado não pode ser informado novamente; a mensagem “Membro já cadastrado.”
+será exibida. Ao encerrar a sessão ou quando ela expirar, a lista é reiniciada.
+Ao encerrar a sessão em **Minha conta**, o site retorna à página inicial.
+Administradores podem
+cadastrar membros pela opção **Minha conta**. Informe nome, data de nascimento no
+formato DD/MM/AAAA, BRA e UF. O registro é salvo
+no MySQL, não na planilha original; o usuário MySQL da API precisa de permissão de
+leitura e inserção em `ABRAM_SC.Associados`. Apenas administradores podem cadastrar
+membros. Para cadastrar notícias, competições, depoimentos ou vídeos, use o menu
+de cadastros no cabeçalho do site.
+Os vídeos aceitam links HTTPS do YouTube ou arquivos MP4, são armazenados no MySQL
+e aparecem na galeria; os links do YouTube abrem no próprio YouTube.
+Títulos, descrições e links são públicos: não inclua tokens ou outros dados privados.
 As contas SQLite anteriores não autenticam mais, e as funções de troca de senha e gerenciamento
 de usuários foram desativadas. A autenticação usa a cópia importada no MySQL: alterações
 posteriores na planilha não são sincronizadas automaticamente.
@@ -140,7 +155,7 @@ Não são criados registros fictícios nem ocultados depoimentos adicionais.
 
 Execute `npm run build:public` e publique somente a pasta `dist` no Vercel. Esse build
 lê o conteúdo do banco MySQL local e gera `dados/depoimentos.json`, `dados/competicoes.json`
-e `dados/noticias.json` com campos públicos permitidos. Notícias em rascunho ou agendadas
+`dados/noticias.json` e `dados/videos.json` com campos públicos permitidos. Notícias em rascunho ou agendadas
 para uma data futura, fontes editoriais de notícias e o banco completo não são incluídos.
 
 O site lê essa cópia sem conectar à API local. Login e cadastros ficam desabilitados;

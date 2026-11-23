@@ -16,19 +16,194 @@
   const apiUrl = (pathname) => new URL(pathname.replace(/^\/+/, ''), `${apiBase.origin}/`).href;
   const dialog = document.getElementById('adminAuthDialog');
   const form = document.getElementById('adminAuthForm');
+  const secondForm = document.getElementById('adminAuthSecondForm');
   const status = document.getElementById('adminAuthStatus');
   const accountPanel = document.getElementById('adminAuthAccount');
+  const scene = document.querySelector('[data-auth-scene]');
+  const flipper = document.querySelector('[data-auth-flipper]');
+  const frontFace = document.querySelector('[data-auth-face-front]');
+  const repeatFace = frontFace?.cloneNode(true);
+  if (repeatFace) {
+    repeatFace.removeAttribute('data-auth-face-front');
+    repeatFace.setAttribute('data-auth-face-repeat', '');
+    repeatFace.classList.add('admin-auth-dialog__face--back');
+    repeatFace.hidden = true;
+    repeatFace.inert = true;
+    repeatFace.setAttribute('aria-hidden', 'true');
+    const ids = new Map();
+    repeatFace.querySelectorAll('[id]').forEach((element) => {
+      const originalId = element.id;
+      element.id = `${originalId}Repeat`;
+      ids.set(originalId, element.id);
+    });
+    repeatFace.querySelectorAll('[for]').forEach((label) => {
+      const target = ids.get(label.getAttribute('for'));
+      if (target) label.setAttribute('for', target);
+    });
+    frontFace.after(repeatFace);
+  }
+  const repeatForm = repeatFace?.querySelector('form');
+  if (repeatForm) {
+    repeatForm.reset();
+    repeatForm.elements.namedItem('username').value = '';
+    repeatForm.elements.namedItem('password').value = '';
+  }
+  const secondFace = document.querySelector('[data-auth-face-second]');
+  const backFace = document.querySelector('[data-auth-face-back]');
+  const helpTitle = document.getElementById('adminAuthHelpTitle');
+  const helpPanel = document.querySelector('[data-auth-help-panel]');
+  const helpBack = document.querySelector('[data-auth-help-back]');
   const passwordChangeForm = document.getElementById('adminPasswordChangeForm');
   const accountStatus = document.getElementById('adminAuthAccountStatus');
   const toggle = document.querySelector('[data-admin-auth-toggle]');
-  const submit = form?.querySelector('[type="submit"]');
   const userManagement = document.querySelector('[data-user-management]');
   const userForm = document.getElementById('adminUserCreateForm');
   const userList = document.getElementById('adminUserList');
   const userStatus = document.getElementById('adminUserStatus');
   const accountUsername = document.querySelector('[data-auth-username]');
+  const memberRegistration = document.querySelector('[data-auth-member-registration]');
   let session = { authenticated: false, username: '', role: '', csrfToken: '' };
   let apiAvailable = true;
+  let activeFace = 'login';
+  let helpReturnFace = 'login';
+  let flipInProgress = false;
+  let flipGeneration = 0;
+  let closeInProgress = false;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function setVisualState(state) {
+    if (dialog) dialog.dataset.authState = state;
+  }
+
+  function resetPasswordVisibility(loginForm) {
+    const passwordInput = loginForm.elements.namedItem('password');
+    const button = loginForm.querySelector('[data-password-visibility]');
+    if (!passwordInput || !button) return;
+    passwordInput.type = 'password';
+    button.classList.remove('admin-auth-dialog__password-toggle--visible');
+    button.setAttribute('aria-label', 'Mostrar BRA');
+    button.setAttribute('title', 'Mostrar BRA');
+    button.setAttribute('aria-pressed', 'false');
+  }
+
+  function setFaceAccessibility(face) {
+    const loginActive = face === 'login';
+    if (frontFace) {
+      frontFace.inert = !loginActive;
+      frontFace.setAttribute('aria-hidden', String(!loginActive));
+    }
+    if (backFace) {
+      backFace.hidden = face === 'second' || face === 'repeat';
+      backFace.inert = loginActive || face === 'second' || face === 'repeat';
+      backFace.setAttribute('aria-hidden', String(loginActive || face === 'second' || face === 'repeat'));
+    }
+    if (repeatFace) {
+      repeatFace.hidden = face !== 'repeat';
+      repeatFace.inert = face !== 'repeat';
+      repeatFace.setAttribute('aria-hidden', String(face !== 'repeat'));
+    }
+    if (secondFace) {
+      secondFace.hidden = face !== 'second';
+      secondFace.inert = face !== 'second';
+      secondFace.setAttribute('aria-hidden', String(face !== 'second'));
+    }
+    if (helpPanel) helpPanel.hidden = face !== 'help';
+    dialog?.setAttribute('aria-labelledby', loginActive ? 'adminAuthTitle'
+      : face === 'repeat' ? 'adminAuthTitleRepeat'
+        : face === 'second' ? 'adminAuthSecondTitle'
+        : 'adminAuthHelpTitle');
+  }
+
+  function showFaceImmediately(face) {
+    flipGeneration += 1;
+    activeFace = face;
+    flipInProgress = false;
+    flipper?.classList.toggle('is-flipped', face !== 'login');
+    dialog?.classList.remove('is-flipping');
+    setFaceAccessibility(face);
+    setVisualState(face);
+  }
+
+  function showFace(face, focusTarget) {
+    if (!flipper || flipInProgress || activeFace === face
+      || dialog?.dataset.authState === 'submitting') return;
+    if (activeFace !== 'login' && face !== 'login') {
+      showFaceImmediately(face);
+      focusTarget?.focus({ preventScroll: true });
+      return;
+    }
+    flipGeneration += 1;
+    const generation = flipGeneration;
+    flipInProgress = true;
+    dialog?.classList.add('is-flipping');
+    setVisualState(`flipping-${face}`);
+    if (frontFace) {
+      frontFace.inert = true;
+      frontFace.setAttribute('aria-hidden', 'true');
+    }
+    if (backFace) {
+      backFace.inert = true;
+      backFace.setAttribute('aria-hidden', 'true');
+      backFace.hidden = face === 'second' || face === 'repeat' || activeFace === 'repeat';
+    }
+    if (repeatFace) {
+      repeatFace.inert = true;
+      repeatFace.setAttribute('aria-hidden', 'true');
+      repeatFace.hidden = face !== 'repeat' && activeFace !== 'repeat';
+    }
+    if (secondFace) {
+      secondFace.inert = true;
+      secondFace.setAttribute('aria-hidden', 'true');
+      secondFace.hidden = face !== 'second';
+    }
+    if (helpPanel) helpPanel.hidden = face !== 'help';
+    flipper.classList.toggle('is-flipped', face !== 'login');
+
+    let fallback;
+    const finish = () => {
+      if (generation !== flipGeneration) return;
+      clearTimeout(fallback);
+      flipper.removeEventListener('transitionend', onTransitionEnd);
+      activeFace = face;
+      flipInProgress = false;
+      dialog?.classList.remove('is-flipping');
+      setFaceAccessibility(face);
+      setVisualState(face);
+      focusTarget?.focus({ preventScroll: true });
+    };
+    const onTransitionEnd = (event) => {
+      if (event.target === flipper && event.propertyName === 'transform') finish();
+    };
+
+    if (reducedMotion.matches) {
+      finish();
+      return;
+    }
+    flipper.addEventListener('transitionend', onTransitionEnd);
+    fallback = window.setTimeout(finish, 950);
+  }
+
+  function closeDialog() {
+    if (!dialog?.open || closeInProgress) return;
+    if (reducedMotion.matches) {
+      dialog.close();
+      return;
+    }
+    closeInProgress = true;
+    setVisualState('closing');
+    dialog.classList.add('admin-auth-dialog--closing');
+    let fallback;
+    const finish = () => {
+      clearTimeout(fallback);
+      dialog.removeEventListener('animationend', onAnimationEnd);
+      if (dialog.open) dialog.close();
+    };
+    const onAnimationEnd = (event) => {
+      if (event.target === dialog && event.animationName === 'admin-auth-close') finish();
+    };
+    dialog.addEventListener('animationend', onAnimationEnd);
+    fallback = window.setTimeout(finish, 240);
+  }
 
   function updateInterface() {
     if (toggle) {
@@ -44,6 +219,7 @@
     }
     if (userManagement) userManagement.hidden = true;
     if (accountUsername) accountUsername.textContent = session.username;
+    if (memberRegistration) memberRegistration.hidden = !session.authenticated || session.role !== 'admin';
   }
 
   function announceSessionChange() {
@@ -88,6 +264,8 @@
   function showLoginPanel(message = '') {
     if (form) form.hidden = false;
     if (accountPanel) accountPanel.hidden = true;
+    if (scene) scene.hidden = false;
+    showFaceImmediately('login');
     if (status) status.textContent = message;
   }
 
@@ -101,7 +279,10 @@
   async function openAccountDialog() {
     if (!dialog) return;
     if (form) form.hidden = true;
+    if (scene) scene.hidden = true;
     if (accountPanel) accountPanel.hidden = false;
+    setVisualState('account');
+    dialog.setAttribute('aria-labelledby', 'adminAuthAccountTitle');
     if (!dialog.open) dialog.showModal();
   }
 
@@ -122,7 +303,7 @@
     if (publicDataBase) {
       const pathname = new URL(url, window.location.href).pathname;
       if (!['GET', 'HEAD'].includes(method)
-        || !/^\/(depoimentos|noticias|competicoes)\/?$/.test(pathname)) {
+        || !/^\/(depoimentos|noticias|competicoes|videos)\/?$/.test(pathname)) {
         throw new Error(readOnlyMessage);
       }
       const collection = pathname.replaceAll('/', '');
@@ -148,10 +329,9 @@
     const response = await request(apiUrl('/auth/logout'), { method: 'POST' });
     if (!response.ok) throw new Error(`A API respondeu com o status ${response.status}.`);
     session = { authenticated: false, username: '', role: '', csrfToken: '' };
-    if (window.location.hash.replace('#', '').trim().startsWith('cadastro')) {
-      window.location.hash = 'home';
-    }
-    dialog?.close();
+    window.location.hash = 'home';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    closeDialog();
     announceSessionChange();
   }
 
@@ -212,50 +392,104 @@
     openDialog(publicDataBase ? readOnlyMessage : '');
   });
 
-  form?.addEventListener('submit', async (event) => {
+  for (const loginForm of [form, repeatForm].filter(Boolean)) {
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const formStatus = loginForm.querySelector('[role="status"]');
+      const submit = loginForm.querySelector('[type="submit"]');
+      const helpOpen = loginForm.querySelector('[data-auth-help-open]');
+      if (publicDataBase) {
+        if (formStatus) formStatus.textContent = readOnlyMessage;
+        return;
+      }
+      const username = loginForm.elements.namedItem('username').value;
+      const passwordInput = loginForm.elements.namedItem('password');
+      const password = passwordInput.value;
+      submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      submit.textContent = 'Validando...';
+      if (helpOpen) helpOpen.disabled = true;
+      setVisualState('submitting');
+      if (formStatus) formStatus.textContent = 'Validando autorização...';
+      try {
+        const response = await fetch(apiUrl('/auth/login'), {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ username, password })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || `A API respondeu com o status ${response.status}.`);
+        const authenticated = result.authenticated === true && ['admin', 'member'].includes(result.role);
+        session = {
+          authenticated,
+          username: authenticated ? String(result.username || username) : '',
+          role: authenticated ? result.role : '',
+          csrfToken: authenticated ? String(result.csrfToken || '') : ''
+        };
+        apiAvailable = true;
+        passwordInput.value = '';
+        if (!session.authenticated || !session.csrfToken) {
+          session = { authenticated: false, username: '', role: '', csrfToken: '' };
+          throw new Error('A API não confirmou uma sessão válida.');
+        }
+        loginForm.reset();
+        resetPasswordVisibility(loginForm);
+        if (formStatus) formStatus.textContent = '';
+        setVisualState('success');
+        updateInterface();
+        if (dialog?.open) {
+          if (loginForm === form) showFace('repeat', repeatForm?.elements.namedItem('username'));
+          else showFace('login', form?.elements.namedItem('username'));
+        } else {
+          announceSessionChange();
+        }
+      } catch (error) {
+        console.error('Não foi possível iniciar a sessão.', error);
+        setVisualState('error');
+        if (formStatus) {
+          formStatus.textContent = error instanceof TypeError
+            ? 'Não foi possível conectar à API de acesso. Verifique se o backend está em execução e tente novamente.'
+            : error.message;
+        }
+      } finally {
+        submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        submit.textContent = 'Autorização para Cadastro';
+        if (helpOpen) helpOpen.disabled = false;
+      }
+    });
+  }
+
+  secondForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (publicDataBase) {
-      if (status) status.textContent = readOnlyMessage;
-      return;
-    }
-    const username = form.elements.namedItem('username').value;
-    const passwordInput = form.elements.namedItem('password');
-    const password = passwordInput.value;
+    const formStatus = secondForm.querySelector('[role="status"]');
+    const submit = secondForm.querySelector('[type="submit"]');
     submit.disabled = true;
-    if (status) status.textContent = 'Validando acesso...';
+    submit.setAttribute('aria-busy', 'true');
+    formStatus.textContent = 'Salvando membro...';
     try {
-      const response = await fetch(apiUrl('/auth/login'), {
+      const response = await request(apiUrl('/associados'), {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({
+          name: secondForm.elements.namedItem('name').value,
+          birthDate: secondForm.elements.namedItem('birthDate').value,
+          bra: secondForm.elements.namedItem('bra').value,
+          state: secondForm.elements.namedItem('state').value
+        })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || `A API respondeu com o status ${response.status}.`);
-      const authenticated = result.authenticated === true && ['admin', 'member'].includes(result.role);
-      session = {
-        authenticated,
-        username: authenticated ? String(result.username || username) : '',
-        role: authenticated ? result.role : '',
-        csrfToken: authenticated ? String(result.csrfToken || '') : ''
-      };
-      apiAvailable = true;
-      passwordInput.value = '';
-      if (!session.authenticated || !session.csrfToken) {
-        session = { authenticated: false, username: '', role: '', csrfToken: '' };
-        throw new Error('A API não confirmou uma sessão válida.');
-      }
-      if (dialog?.open) dialog.close();
-      announceSessionChange();
+      secondForm.reset();
+      formStatus.textContent = 'Membro cadastrado com sucesso.';
+      secondForm.elements.namedItem('name').focus();
     } catch (error) {
-      console.error('Não foi possível iniciar a sessão.', error);
-      if (status) {
-        status.textContent = error instanceof TypeError
-          ? 'Não foi possível conectar à API de acesso. Verifique se o backend está em execução e tente novamente.'
-          : error.message;
-      }
+      console.error('Não foi possível cadastrar o membro.', error);
+      formStatus.textContent = `Não foi possível cadastrar o membro: ${error.message}`;
     } finally {
       submit.disabled = false;
+      submit.removeAttribute('aria-busy');
     }
   });
 
@@ -318,30 +552,86 @@
   });
 
   dialog?.querySelector('[data-admin-auth-cancel]')?.addEventListener('click', () => {
-    dialog.close();
+    closeDialog();
   });
 
-  dialog?.querySelector('[data-auth-home]')?.addEventListener('click', () => {
-    dialog.close();
-    window.location.hash = 'home';
+  dialog?.querySelectorAll('[data-auth-home]').forEach((button) => {
+    button.addEventListener('click', () => {
+      closeDialog();
+      window.location.hash = 'home';
+      announceSessionChange();
+    });
   });
 
-  dialog?.querySelector('[data-password-visibility]')?.addEventListener('click', (event) => {
-    const passwordInput = form?.elements.namedItem('password');
-    if (!passwordInput) return;
-    const reveal = passwordInput.type === 'password';
-    passwordInput.type = reveal ? 'text' : 'password';
-    const toggleButton = event.currentTarget;
-    const label = reveal ? 'Ocultar senha' : 'Mostrar senha';
-    toggleButton.classList.toggle('admin-auth-dialog__password-toggle--visible', reveal);
-    toggleButton.setAttribute('aria-label', label);
-    toggleButton.setAttribute('title', label);
-    toggleButton.setAttribute('aria-pressed', String(reveal));
+  memberRegistration?.addEventListener('click', () => {
+    if (!session.authenticated || session.role !== 'admin') return;
+    if (accountPanel) accountPanel.hidden = true;
+    if (scene) scene.hidden = false;
+    secondForm?.reset();
+    showFaceImmediately('second');
+    secondForm?.elements.namedItem('name')?.focus();
   });
+
+  dialog?.querySelectorAll('[data-auth-help-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+      helpReturnFace = button.closest('form') === repeatForm ? 'repeat' : 'login';
+      showFace('help', helpTitle);
+    });
+  });
+
+  helpBack?.addEventListener('click', () => {
+    const target = helpReturnFace === 'repeat' ? repeatForm : form;
+    showFace(helpReturnFace, target?.querySelector('[data-auth-help-open]'));
+  });
+
+  dialog?.querySelectorAll('[data-password-visibility]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      const passwordInput = button.closest('form')?.elements.namedItem('password');
+      if (!passwordInput) return;
+      const reveal = passwordInput.type === 'password';
+      passwordInput.type = reveal ? 'text' : 'password';
+      const toggleButton = event.currentTarget;
+      const label = reveal ? 'Ocultar BRA' : 'Mostrar BRA';
+      toggleButton.classList.toggle('admin-auth-dialog__password-toggle--visible', reveal);
+      toggleButton.setAttribute('aria-label', label);
+      toggleButton.setAttribute('title', label);
+      toggleButton.setAttribute('aria-pressed', String(reveal));
+    });
+  });
+
+  dialog?.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeDialog();
+  });
+
+  dialog?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeDialog();
+  });
+
+  dialog?.addEventListener('close', () => {
+    flipGeneration += 1;
+    closeInProgress = false;
+    dialog.classList.remove('admin-auth-dialog--closing', 'is-flipping');
+    for (const loginForm of [form, repeatForm, secondForm].filter(Boolean)) {
+      loginForm.reset();
+      resetPasswordVisibility(loginForm);
+      loginForm.querySelector('[role="status"]').textContent = '';
+    }
+    helpReturnFace = 'login';
+    showFaceImmediately('login');
+    if (scene) scene.hidden = false;
+  });
+
+  setFaceAccessibility('login');
 
   if (publicDataBase) {
-    if (submit) submit.disabled = true;
-    for (const input of form?.querySelectorAll('input, button[type="submit"]') || []) input.disabled = true;
+    setVisualState('read-only');
+    for (const loginForm of [form, repeatForm, secondForm].filter(Boolean)) {
+      for (const input of loginForm.querySelectorAll('input, button[type="submit"]')) input.disabled = true;
+    }
   }
 
   window.UcaAdminAuth = {

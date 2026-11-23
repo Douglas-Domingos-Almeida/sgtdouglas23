@@ -7,12 +7,14 @@ test('exports only public collections and allowed record fields', () => {
     admin: { password: 'not-public' },
     depoimentos: [{ id: '1', quote: 'Depoimento', internalNote: 'private' }],
     competicoes: [{ id: '2', image: 'data:image/png;base64,abc', secret: 'private' }],
-    noticias: [{ id: '3', status: 'published', content: 'Notícia', internalNote: 'private' }]
+    noticias: [{ id: '3', status: 'published', content: 'Notícia', internalNote: 'private' }],
+    videos: [{ id: '4', title: 'Vídeo', url: 'https://example.com/video.mp4', secret: 'private' }]
   });
-  assert.deepEqual(Object.keys(result), ['depoimentos', 'competicoes', 'noticias']);
+  assert.deepEqual(Object.keys(result), ['depoimentos', 'competicoes', 'noticias', 'videos']);
   assert.deepEqual(result.depoimentos, [{ id: '1', quote: 'Depoimento' }]);
   assert.deepEqual(result.competicoes, [{ id: '2', image: 'data:image/png;base64,abc' }]);
   assert.deepEqual(result.noticias, [{ id: '3', content: 'Notícia', status: 'published' }]);
+  assert.deepEqual(result.videos, [{ id: '4', title: 'Vídeo', url: 'https://example.com/video.mp4' }]);
 });
 
 test('does not export drafts, future schedules or invalid scheduled dates', () => {
@@ -25,7 +27,7 @@ test('does not export drafts, future schedules or invalid scheduled dates', () =
     { id: 'empty', status: 'scheduled', publishedAt: '' }
   ];
   const result = createPublicSnapshot({
-    depoimentos: [], competicoes: [], noticias: statuses
+    depoimentos: [], competicoes: [], noticias: statuses, videos: []
   }, '2026-10-30');
   assert.deepEqual(result.noticias.map((item) => item.id), ['published', 'due']);
 });
