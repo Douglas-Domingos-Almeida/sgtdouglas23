@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261204-matching-faces">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261123-video-upload">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -170,11 +170,23 @@
     </dialog>
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
-    <script src="js/main.js?v=20261201-content-menu"></script>
+    <script src="js/main.js?v=20261123-video-upload"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261024-news-badges" defer></script>
-    <script type="module" src="js/admin-auth.js?v=20261208-logout-home"></script>
+    <script type="module" src="js/admin-auth.js?v=20261123-video-upload"></script>
     <script type="module" src="js/competitions.js?v=20261026-competitions-v3"></script>
+
+  <main class="restricted-access page__view page__view--hidden page" data-view="acesso-restrito" aria-labelledby="restrictedAccessTitle" aria-hidden="true" inert>
+    <h1 id="restrictedAccessTitle" tabindex="-1">Acesso restrito!</h1>
+    <p>Esta área é destinada aos membros cadastrados e autorizados da equipe UCA.</p>
+    <p>Para continuar, realize seu cadastro e solicite autorização de acesso.</p>
+    <p><strong>Faça parte da nossa equipe!</strong></p>
+    <div class="restricted-access__actions">
+      <button class="button button--primary" type="button" data-restricted-access-login>Acesso UCA — Administrador / Membros</button>
+      <a class="button button--secondary" href="#home" data-route="home">Voltar à Página Inicial</a>
+    </div>
+    <p role="status" data-restricted-access-status></p>
+  </main>
 
   <section class="testimonial-registration page__view page__view--hidden page" data-view="cadastro-depoimento" aria-hidden="true" inert>
     <h1>Adicione um depoimento novo:</h1>
@@ -212,9 +224,26 @@
         <label for="video-title">Título do vídeo</label>
         <input id="video-title" name="title" type="text" maxlength="200" placeholder="Insira o título do vídeo" required>
       </div>
-      <div class="testimonial-registration__field">
+      <fieldset class="video-source">
+        <legend>Forma de adicionar o vídeo</legend>
+        <label><input type="radio" name="videoSource" value="link" checked> Link do vídeo</label>
+        <label><input type="radio" name="videoSource" value="upload"> Upload de arquivo de vídeo</label>
+      </fieldset>
+      <div class="testimonial-registration__field" data-video-link>
         <label for="video-url">Link do vídeo (YouTube ou arquivo MP4)</label>
         <input id="video-url" name="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..." required>
+      </div>
+      <div class="video-upload" data-video-upload hidden>
+        <input id="video-file" name="file" type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" hidden disabled>
+        <button class="button button--secondary" type="button" data-video-file-select>Selecionar arquivo de vídeo</button>
+        <p>MP4, WebM ou MOV, até 50 MB. A reprodução depende dos codecs suportados pelo navegador.</p>
+        <p data-video-file-info aria-live="polite">Nenhum arquivo selecionado.</p>
+        <button class="button button--secondary" type="button" data-video-file-remove hidden>Remover arquivo</button>
+        <div data-video-progress hidden>
+          <label for="video-upload-progress">Progresso do upload</label>
+          <progress id="video-upload-progress" max="100" value="0"></progress>
+          <span data-video-progress-text></span>
+        </div>
       </div>
       <div class="testimonial-registration__field">
         <label for="video-description">Descrição</label>

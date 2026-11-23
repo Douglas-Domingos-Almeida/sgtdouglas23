@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs/promises');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
 const { validateVideo } = require('../video-validation');
@@ -11,8 +13,10 @@ const origin = 'http://127.0.0.1:5173';
 const valid = { title: 'Vídeo', url: 'https://youtu.be/abcdefghijk', description: '' };
 let child;
 let base;
+let uploadDirectory;
 
 before(async () => {
+  uploadDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'uca-video-test-'));
   const listener = net.createServer();
   listener.listen(0, '127.0.0.1');
   await once(listener, 'listening');
@@ -22,7 +26,10 @@ before(async () => {
   child = spawn(process.execPath, [
     '--require', path.join(__dirname, '..', 'test-fixtures', 'video-server.js'),
     path.join(__dirname, '..', 'server.js')
-  ], { env: { ...process.env, PORT: String(port), APP_ORIGIN: origin }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+  ], {
+    env: { ...process.env, PORT: String(port), APP_ORIGIN: origin, UCA_VIDEO_STORAGE_DIR: uploadDirectory },
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+  });
   let errors = '';
   child.stderr.on('data', (data) => { errors += data; });
   await Promise.race([
@@ -36,6 +43,8 @@ after(async () => {
     child.kill();
     await once(child, 'exit');
   }
+  for (const filename of await fs.readdir(uploadDirectory)) await fs.unlink(path.join(uploadDirectory, filename));
+  await fs.rmdir(uploadDirectory);
 });
 
 test('valida links e dados do vídeo', () => {
@@ -67,12 +76,94 @@ test('armazena e recupera campos da coleção usando parâmetros SQL', async () 
   await store.close();
 });
 
+test('grava metadados do upload em transação e reverte falhas', async () => {
+  const store = new MysqlStore({ host: '127.0.0.1', user: 'test', database: 'test' });
+  const events = [];
+  let fail = false;
+  const connection = {
+    async beginTransaction() { events.push('begin'); },
+    async query() {
+      events.push('insert');
+      if (fail) throw new Error('Falha sintética');
+    },
+    async commit() { events.push('commit'); },
+    async rollback() { events.push('rollback'); },
+    release() { events.push('release'); }
+  };
+  store.pool.getConnection = async () => connection;
+  const record = { id: 'test', title: 'Vídeo', url: '/video-files/test.mp4', description: '', createdAt: '2026-01-01' };
+  assert.deepEqual(await store.createVideoUpload(record), record);
+  assert.deepEqual(events, ['begin', 'insert', 'commit', 'release']);
+  events.length = 0;
+  fail = true;
+  await assert.rejects(store.createVideoUpload(record), /Falha sintética/);
+  assert.deepEqual(events, ['begin', 'insert', 'rollback', 'release']);
+  await store.close();
+});
+
+test('upload valida sessão, CSRF, arquivo e publica o vídeo enviado', async () => {
+  const upload = (headers = {}, bytes = Buffer.from('000000186674797069736f6d00000000', 'hex'), filename = 'video.mp4', type = 'video/mp4', title = 'Vídeo enviado') => {
+    const body = new FormData();
+    body.append('title', title);
+    body.append('description', 'Descrição');
+    body.append('file', new Blob([bytes], { type }), filename);
+    return fetch(`${base}/videos/upload`, { method: 'POST', headers: { Origin: origin, ...headers }, body });
+  };
+  assert.equal((await upload()).status, 401);
+  const login = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'test' })
+  });
+  const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+  const csrf = (await login.json()).csrfToken;
+  assert.equal((await upload({ Cookie: cookie })).status, 403);
+  const headers = { Cookie: cookie, 'X-CSRF-Token': csrf };
+  const mixed = new FormData();
+  mixed.append('title', 'Vídeo');
+  mixed.append('description', '');
+  mixed.append('url', 'https://example.com/video.mp4');
+  mixed.append('file', new Blob([Buffer.from('000000186674797069736f6d00000000', 'hex')], { type: 'video/mp4' }), 'video.mp4');
+  assert.equal((await fetch(`${base}/videos/upload`, {
+    method: 'POST', headers: { Origin: origin, ...headers }, body: mixed
+  })).status, 400);
+  assert.equal((await upload(headers, Buffer.from('not a video'))).status, 400);
+  assert.equal((await upload(headers, Buffer.alloc(50 * 1024 * 1024 + 1))).status, 413);
+  assert.equal((await upload(headers, undefined, undefined, undefined, 'Falha sintética')).status, 500);
+  const maximumFile = Buffer.alloc(50 * 1024 * 1024);
+  Buffer.from('000000186674797069736f6d00000000', 'hex').copy(maximumFile);
+  assert.equal((await upload(headers, maximumFile)).status, 201);
+  const response = await upload(headers);
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.match(result.url, /^\/video-files\/[a-f0-9-]+\.mp4$/);
+  assert.equal(result.title, 'Vídeo enviado');
+  const published = await (await fetch(`${base}/videos`)).json();
+  assert.ok(published.some((video) => video.url === result.url && video.description === 'Descrição'));
+  const file = await fetch(`${base}${result.url}`, { headers: { Range: 'bytes=0-7' } });
+  assert.equal(file.status, 206);
+  assert.match(file.headers.get('content-type'), /^video\/mp4/);
+  assert.equal(file.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await file.arrayBuffer()).byteLength, 8);
+  assert.equal((await fs.readdir(uploadDirectory)).length, 2);
+  for (const [filename, mime, bytes] of [
+    ['video.webm', 'video/webm', Buffer.from('1a45dfa3017765626d', 'hex')],
+    ['video.mov', 'video/quicktime', Buffer.from('00000018667479707174202000000000', 'hex')]
+  ]) {
+    const saved = await upload(headers, bytes, filename, mime);
+    assert.equal(saved.status, 201);
+    const video = await saved.json();
+    assert.equal((await fetch(`${base}${video.url}`)).headers.get('content-type'), mime);
+  }
+  assert.equal((await upload(headers, Buffer.from('not a video'), 'file.webm', 'video/webm')).status, 400);
+  assert.equal((await upload(headers, Buffer.from('00000018667479707174202000000000', 'hex'), 'file.mp4', 'video/mp4')).status, 400);
+  assert.equal((await fs.readdir(uploadDirectory)).length, 4);
+});
+
 test('exige sessão e CSRF para salvar e publica os vídeos criados', async () => {
   const post = (headers = {}, body = valid) => fetch(`${base}/videos`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body)
   });
-
   assert.equal((await post()).status, 401);
   const login = await fetch(`${base}/auth/login`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
@@ -85,9 +176,8 @@ test('exige sessão e CSRF para salvar e publica os vídeos criados', async () =
   assert.equal((await post(headers, { ...valid, url: 'javascript:alert(1)' })).status, 400);
   assert.equal((await post(headers)).status, 201);
   const videos = await (await fetch(`${base}/videos`)).json();
-  assert.equal(videos.length, 1);
-  assert.equal(videos[0].title, valid.title);
-  assert.equal(videos[0].url, valid.url);
+  const saved = videos.find((video) => video.url === valid.url);
+  assert.equal(saved.title, valid.title);
 });
 
 test('cadastro de membros exige administrador, CSRF e dados válidos', async () => {

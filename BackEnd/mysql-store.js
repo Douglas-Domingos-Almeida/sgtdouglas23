@@ -233,6 +233,21 @@ class MysqlStore {
     return this.get(collection, newRecord.id);
   }
 
+  async createVideoUpload(record) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await this.insertRecord('videos', record, connection);
+      await connection.commit();
+      return record;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
   async update(collection, id, record) {
     const current = await this.get(collection, id);
     if (!current) return null;

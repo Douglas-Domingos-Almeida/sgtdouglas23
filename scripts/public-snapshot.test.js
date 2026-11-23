@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { createPublicSnapshot } from './public-snapshot.js';
+import { collectUploadedVideos, createPublicSnapshot } from './public-snapshot.js';
 
 test('exports only public collections and allowed record fields', () => {
   const result = createPublicSnapshot({
@@ -37,4 +40,24 @@ test('fails explicitly for missing collections or malformed records', () => {
   assert.throws(() => createPublicSnapshot({
     depoimentos: [null], competicoes: [], noticias: []
   }), /registro inválido/);
+});
+
+test('exporta apenas vídeos locais referenciados e falha se o arquivo estiver ausente', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'uca-snapshot-test-'));
+  const name = '12345678-1234-4123-8123-123456789abc.webm';
+  const file = path.join(directory, name);
+  try {
+    fs.writeFileSync(file, 'video');
+    const videos = [{ url: `/video-files/${name}` }, { url: `/video-files/${name}` }, { url: 'https://example.com/video.mp4' }];
+    const assets = collectUploadedVideos(videos, directory);
+    assert.equal(assets.length, 1);
+    assert.equal(assets[0].fileName, `video-files/${name}`);
+    assert.equal(assets[0].source.toString(), 'video');
+    fs.unlinkSync(file);
+    assert.throws(() => collectUploadedVideos(videos, directory), /ENOENT/);
+    assert.throws(() => collectUploadedVideos([{ url: '/video-files/../../unsafe.mp4' }], directory), /inválido/);
+  } finally {
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(directory);
+  }
 });

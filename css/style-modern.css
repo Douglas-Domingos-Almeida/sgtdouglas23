@@ -152,6 +152,29 @@ img {
   transform: translateY(8px);
 }
 
+.restricted-access {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  color: var(--navy);
+}
+
+.restricted-access h1 {
+  margin: 0 0 24px;
+  font-size: clamp(2rem, 5vw, 2.5rem);
+}
+
+.restricted-access p {
+  line-height: 1.6;
+}
+
+.restricted-access__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
 .site-header {
   position: sticky;
   top: 0;
@@ -1890,6 +1913,42 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 12px 36px rgb(0 0 0 / 6%);
+}
+
+.video-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 28px 0;
+  padding: 0;
+  border: 0;
+}
+
+.video-source legend {
+  margin-bottom: 12px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.video-source label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.video-upload {
+  margin-bottom: 28px;
+  overflow-wrap: anywhere;
+}
+
+.video-upload [data-video-progress] {
+  margin-top: 20px;
+}
+
+.video-upload progress {
+  display: block;
+  width: min(100%, 400px);
+  accent-color: var(--green-dark);
 }
 
 .testimonial-registration__row {

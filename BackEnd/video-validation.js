@@ -1,14 +1,22 @@
 const net = require('node:net');
 
+function validateVideoDetails(input) {
+  const { title, description } = input;
+  if (typeof title !== 'string' || !title.trim() || title.length > 200
+    || typeof description !== 'string' || description.length > 1000) {
+    throw new Error('Preencha o título e informe uma descrição válida.');
+  }
+  return { title: title.trim(), description: description.trim() };
+}
+
 function validateVideo(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || Object.keys(input).some((key) => !['title', 'url', 'description'].includes(key))) {
     throw new Error('Os dados do vídeo são inválidos.');
   }
-  const { title, url, description } = input;
-  if (typeof title !== 'string' || !title.trim() || title.length > 200
-    || typeof description !== 'string' || description.length > 1000
-    || typeof url !== 'string' || url.length > 2048) {
+  const details = validateVideoDetails(input);
+  const { url } = input;
+  if (typeof url !== 'string' || url.length > 2048) {
     throw new Error('Preencha o título e informe uma descrição e um link válidos.');
   }
   let parsed;
@@ -33,7 +41,7 @@ function validateVideo(input) {
     && !/\.mp4$/i.test(parsed.pathname)) {
     throw new Error('Informe um link do YouTube ou um link direto para um arquivo MP4.');
   }
-  return { title: title.trim(), url: parsed.href, description: description.trim() };
+  return { ...details, url: parsed.href };
 }
 
-module.exports = { validateVideo };
+module.exports = { validateVideo, validateVideoDetails };

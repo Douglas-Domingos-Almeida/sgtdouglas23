@@ -1200,6 +1200,7 @@ function initJuntosPodemosVideos() {
       mainPlayer.pause();
       mainPlayer.muted = false;
       mainSource.src = button.dataset.registeredVideo;
+      mainSource.type = button.dataset.videoType;
       mainTitle.textContent = button.dataset.videoTitle;
       mainPlayer.setAttribute('aria-label', button.dataset.videoTitle);
       mainPlayer.load();
@@ -1223,6 +1224,7 @@ function initJuntosPodemosVideos() {
     }
 
     const previousSource = mainSource.src;
+    const previousType = mainSource.type;
     const previousTitle = mainTitle.textContent.trim();
     const selectedVideoUrl = selectedSource.src;
     const request = ++playbackRequest;
@@ -1230,11 +1232,13 @@ function initJuntosPodemosVideos() {
     mainPlayer.pause();
     mainPlayer.muted = false;
     mainSource.src = selectedVideoUrl;
+    mainSource.type = selectedSource.type;
     mainTitle.textContent = selectedTitle;
     mainPlayer.setAttribute('aria-label', selectedTitle);
     mainPlayer.load();
 
     selectedSource.src = previousSource;
+    selectedSource.type = previousType;
     selectedPreview.classList.remove('is-preview-ready');
     selectedPreview.addEventListener('loadeddata', () => button.classList.add('is-preview-ready'), { once: true });
     selectedFallback.textContent = previousTitle;
@@ -1295,13 +1299,17 @@ function initJuntosPodemosVideos() {
         if (!video || typeof video.title !== 'string' || typeof video.url !== 'string') {
           throw new Error('A lista contém um vídeo inválido.');
         }
-        const url = new URL(video.url);
-        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('O link de um vídeo é inválido.');
+        const uploaded = /^\/video-files\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(mp4|webm|mov)$/.exec(video.url);
+        const publicSnapshot = Boolean(document.querySelector('meta[name="uca-public-data"]'));
+        const url = uploaded
+          ? new URL(video.url, publicSnapshot ? window.location.href : window.UcaAdminAuth.apiUrl('/'))
+          : new URL(video.url);
+        if (!uploaded && (url.protocol !== 'https:' || url.username || url.password)) throw new Error('O link de um vídeo é inválido.');
         const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)
           && (url.pathname === '/watch' && /^[a-zA-Z0-9_-]{11}$/.test(url.searchParams.get('v') || '')
             || /^\/(?:shorts|embed|live)\/[a-zA-Z0-9_-]{11}$/.test(url.pathname))
           || url.hostname === 'youtu.be' && /^\/[a-zA-Z0-9_-]{11}$/.test(url.pathname);
-        if (!youtube && !/\.mp4$/i.test(url.pathname)) throw new Error('O link de um vídeo é inválido.');
+        if (!youtube && !uploaded && !/\.mp4$/i.test(url.pathname)) throw new Error('O link de um vídeo é inválido.');
         const card = document.createElement('article');
         card.className = 'juntos-podemos-videos__card';
         card.dataset.registeredVideoCard = '';
@@ -1318,6 +1326,9 @@ function initJuntosPodemosVideos() {
         } else {
           control.type = 'button';
           control.dataset.registeredVideo = url.href;
+          control.dataset.videoType = uploaded
+            ? { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[uploaded[1]]
+            : 'video/mp4';
           control.dataset.videoTitle = video.title;
           control.setAttribute('aria-label', `Reproduzir vídeo: ${video.title}`);
         }
@@ -1358,6 +1369,49 @@ function initVideoRegistration() {
   const form = document.getElementById('videoRegistrationForm');
   if (!form) return;
   const status = form.querySelector('[role="status"]');
+  const linkField = form.querySelector('[data-video-link]');
+  const linkInput = form.elements.namedItem('url');
+  const uploadField = form.querySelector('[data-video-upload]');
+  const fileInput = form.elements.namedItem('file');
+  const fileInfo = form.querySelector('[data-video-file-info]');
+  const removeFile = form.querySelector('[data-video-file-remove]');
+  const progressWrap = form.querySelector('[data-video-progress]');
+  const progress = form.querySelector('progress');
+  const progressText = form.querySelector('[data-video-progress-text]');
+  const maximumFileSize = 50 * 1024 * 1024;
+
+  function updateSource() {
+    const upload = form.elements.namedItem('videoSource').value === 'upload';
+    linkField.hidden = upload;
+    linkInput.disabled = upload;
+    linkInput.required = !upload;
+    uploadField.hidden = !upload;
+    fileInput.disabled = !upload;
+    fileInput.required = false;
+    progressWrap.hidden = true;
+  }
+
+  function updateFileInfo() {
+    const file = fileInput.files?.[0];
+    const size = file && (file.size < 1024
+      ? `${file.size} bytes`
+      : file.size < 1024 * 1024
+        ? `${(file.size / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} KB`
+        : `${(file.size / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} MB`);
+    fileInfo.textContent = file
+      ? `${file.name} — ${size}`
+      : 'Nenhum arquivo selecionado.';
+    removeFile.hidden = !file;
+  }
+
+  form.querySelectorAll('[name="videoSource"]').forEach((input) => input.addEventListener('change', updateSource));
+  form.querySelector('[data-video-file-select]').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', updateFileInfo);
+  removeFile.addEventListener('click', () => {
+    fileInput.value = '';
+    updateFileInfo();
+  });
+  updateSource();
 
   form.addEventListener('input', () => {
     status.textContent = '';
@@ -1366,35 +1420,63 @@ function initVideoRegistration() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
-    const submit = form.querySelector('[type="submit"]');
-    submit.disabled = true;
+    const upload = form.elements.namedItem('videoSource').value === 'upload';
+    const file = fileInput.files?.[0];
+    if (upload && (!file || !/\.(mp4|webm|mov)$/i.test(file.name) || !file.size || file.size > maximumFileSize)) {
+      status.textContent = 'Selecione um arquivo MP4, WebM ou MOV de até 50 MB.';
+      form.querySelector('[data-video-file-select]').focus();
+      return;
+    }
+    const controls = [...form.querySelectorAll('input, textarea, button')];
+    const disabledStates = controls.map((control) => control.disabled);
+    controls.forEach((control) => { control.disabled = true; });
     status.textContent = 'Salvando vídeo...';
     try {
       if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
-      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/videos'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
+      let response;
+      if (upload) {
+        const body = new FormData();
+        body.append('title', form.elements.namedItem('title').value);
+        body.append('description', form.elements.namedItem('description').value);
+        body.append('file', file);
+        progress.removeAttribute('value');
+        progressText.textContent = 'Enviando...';
+        progressWrap.hidden = false;
+        response = await window.UcaAdminAuth.upload(window.UcaAdminAuth.apiUrl('/videos/upload'), body, (loaded, total) => {
+          const percent = Math.round(loaded * 100 / total);
+          progress.value = percent;
+          progressText.textContent = percent === 100 ? 'Enviado; salvando vídeo...' : `${percent}%`;
+        });
+      } else {
+        response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/videos'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
           title: form.elements.namedItem('title').value,
-          url: form.elements.namedItem('url').value,
+          url: linkInput.value,
           description: form.elements.namedItem('description').value
-        })
-      });
+          })
+        });
+      }
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || `A API respondeu com o status ${response.status}.`);
       form.reset();
+      updateFileInfo();
       status.textContent = 'Vídeo salvo. Consulte a galeria de vídeos.';
       window.dispatchEvent(new Event('uca-videos-change'));
     } catch (error) {
       console.error('Não foi possível salvar o vídeo.', error);
       status.textContent = `Não foi possível salvar o vídeo: ${error.message}`;
     } finally {
-      submit.disabled = false;
+      controls.forEach((control, index) => { control.disabled = disabledStates[index]; });
+      updateSource();
     }
   });
 
   form.querySelector('[data-video-registration-cancel]').addEventListener('click', () => {
     form.reset();
+    updateSource();
+    updateFileInfo();
     status.textContent = '';
     window.location.hash = 'home';
   });
@@ -2058,13 +2140,15 @@ document.addEventListener('DOMContentLoaded', () => {
     ]);
 
     if (registrationRoutes.has(hash)) {
+      showView('home');
       if (!window.UcaAdminAuth) {
-        showView('home');
+        showView('acesso-restrito');
         return;
       }
-      window.UcaAdminAuth.requireRegistration(hash).then((authorized) => {
+      window.UcaAdminAuth.requireRegistration().then((authorized) => {
         if (window.location.hash.replace('#', '').trim() === hash) {
-          showView(authorized ? hash : 'home');
+          showView(authorized ? hash : 'acesso-restrito');
+          if (!authorized) document.getElementById('restrictedAccessTitle')?.focus();
         }
       });
       return;
@@ -2145,6 +2229,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (window.closeMainNavigation) window.closeMainNavigation();
     });
+  });
+
+  document.querySelector('[data-restricted-access-login]')?.addEventListener('click', () => {
+    if (window.UcaAdminAuth) window.UcaAdminAuth.openRegistrationAccess();
+    else {
+      console.error('O módulo de autenticação administrativa não está disponível.');
+      const status = document.querySelector('[data-restricted-access-status]');
+      if (status) status.textContent = 'A tela de acesso está indisponível. Recarregue a página e tente novamente.';
+    }
   });
 
   window.addEventListener('hashchange', handleRoute);

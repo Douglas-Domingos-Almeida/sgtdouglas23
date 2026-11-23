@@ -1,13 +1,16 @@
 const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const express = require('express');
 const jsonServer = require('json-server');
+const multer = require('multer');
 const { isVisibleNews, publicNews } = require('./public-news');
 const { MysqlStore } = require('./mysql-store');
 const { loadMysqlConfig } = require('./mysql-config');
 const { authenticateAssociado } = require('./associados-auth');
 const { validateAssociado, createAssociado } = require('./associados-registration');
-const { validateVideo } = require('./video-validation');
+const { validateVideo, validateVideoDetails } = require('./video-validation');
+const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
 
 const server = jsonServer.create();
 const databasePath = process.env.DB_PATH
@@ -33,6 +36,18 @@ const loginWindowMs = 15 * 60 * 1000;
 const maximumLoginAttempts = 5;
 const sessions = new Map();
 const loginAttempts = new Map();
+const videoStorageDirectory = getVideoStorageDirectory();
+const videoUpload = multer({
+  storage: multer.diskStorage({
+    destination(request, file, callback) {
+      fs.mkdir(videoStorageDirectory, { recursive: true }).then(() => callback(null, videoStorageDirectory), callback);
+    },
+    filename(request, file, callback) {
+      callback(null, `${crypto.randomUUID()}.upload`);
+    }
+  }),
+  limits: { fileSize: maximumVideoSize + 1, files: 1, fields: 2, fieldSize: 4096, parts: 3 }
+}).single('file');
 
 function requiredOrigin(value, variableName) {
   if (!value) throw new Error(`${variableName} deve ser configurada.`);
@@ -372,6 +387,75 @@ server.use(async (request, response, next) => {
     }
     next(error);
   }
+});
+
+server.use(async (request, response, next) => {
+  const uploadName = getUploadedVideoName(request.path);
+  if (request.method !== 'GET' && request.method !== 'HEAD' || !uploadName) {
+    next();
+    return;
+  }
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  response.type(videoTypes[path.extname(uploadName)]);
+  response.sendFile(path.join(videoStorageDirectory, uploadName), (error) => {
+    if (error?.status === 404 && !response.headersSent) {
+      response.status(404).json({ message: 'Vídeo não encontrado.' });
+    } else if (error) next(error);
+  });
+});
+
+server.post('/videos/upload', (request, response, next) => {
+  videoUpload(request, response, async (error) => {
+    if (error) {
+      if (error instanceof multer.MulterError) {
+        response.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+          message: error.code === 'LIMIT_FILE_SIZE' ? 'O vídeo deve ter no máximo 50 MB.' : 'Os dados do upload são inválidos.'
+        });
+      } else next(error);
+      return;
+    }
+    let filePath = request.file?.path;
+    try {
+      if (!request.file || Object.keys(request.body).some((key) => !['title', 'description'].includes(key))) {
+        response.status(400).json({ message: 'Selecione um arquivo e informe apenas título e descrição.' });
+        return;
+      }
+      let details;
+      let type;
+      try {
+        if (request.file.size > maximumVideoSize) {
+          response.status(413).json({ message: 'O vídeo deve ter no máximo 50 MB.' });
+          return;
+        }
+        details = validateVideoDetails(request.body);
+        type = await validateVideoFile(request.file);
+      } catch (validationError) {
+        if (validationError.code) throw validationError;
+        response.status(400).json({ message: validationError.message });
+        return;
+      }
+      const filename = `${crypto.randomUUID()}${type.extension}`;
+      const finalPath = path.join(videoStorageDirectory, filename);
+      await fs.rename(filePath, finalPath);
+      filePath = finalPath;
+      const created = await dataStore.createVideoUpload({
+        ...details, id: crypto.randomUUID(), url: `/video-files/${filename}`, createdAt: new Date().toISOString()
+      });
+      filePath = null;
+      response.status(201).json(created);
+    } catch (uploadError) {
+      next(uploadError);
+    } finally {
+      if (filePath) {
+        try {
+          await fs.unlink(filePath);
+        } catch (cleanupError) {
+          console.error('Não foi possível remover um arquivo de vídeo temporário.', cleanupError);
+        }
+      }
+    }
+  });
 });
 
 server.use(async (request, response, next) => {

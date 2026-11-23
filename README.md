@@ -130,9 +130,20 @@ formato DD/MM/AAAA, BRA e UF. O registro é salvo
 no MySQL, não na planilha original; o usuário MySQL da API precisa de permissão de
 leitura e inserção em `ABRAM_SC.Associados`. Apenas administradores podem cadastrar
 membros. Para cadastrar notícias, competições, depoimentos ou vídeos, use o menu
-de cadastros no cabeçalho do site.
-Os vídeos aceitam links HTTPS do YouTube ou arquivos MP4, são armazenados no MySQL
-e aparecem na galeria; os links do YouTube abrem no próprio YouTube.
+de cadastros no cabeçalho do site. Sem uma sessão válida, as opções mostram
+“Acesso restrito!”; a tela de acesso só é aberta se o visitante escolher essa ação.
+As operações de cadastro continuam validadas pela API. Os formulários fazem parte
+do HTML público e não são confidenciais; a restrição de navegação não impede a
+leitura desse HTML diretamente.
+Os vídeos aceitam links HTTPS do YouTube ou de arquivos MP4, ou upload de MP4,
+WebM ou MOV de até 50 MB. Os metadados ficam no MySQL; os arquivos enviados são
+armazenados fora do repositório, por padrão em `%LOCALAPPDATA%\Projeto UCA\video-uploads`
+no Windows. No Linux, usa-se `$XDG_CONFIG_HOME/Projeto UCA/video-uploads` ou
+`~/.config/Projeto UCA/video-uploads`. O envio usa a sessão e a proteção CSRF
+existentes. A reprodução depende dos codecs suportados pelo navegador; os links
+do YouTube abrem no próprio YouTube.
+O servidor verifica o tipo e o cabeçalho do arquivo, mas isso não garante que
+um vídeo corrompido ou com codec incompatível possa ser reproduzido.
 Títulos, descrições e links são públicos: não inclua tokens ou outros dados privados.
 As contas SQLite anteriores não autenticam mais, e as funções de troca de senha e gerenciamento
 de usuários foram desativadas. A autenticação usa a cópia importada no MySQL: alterações
@@ -160,6 +171,9 @@ para uma data futura, fontes editoriais de notícias e o banco completo não sã
 
 O site lê essa cópia sem conectar à API local. Login e cadastros ficam desabilitados;
 alterações locais só aparecem online após executar o build novamente e republicar.
+Os arquivos de vídeos enviados são copiados para `dist/video-files`; o build falha
+se algum arquivo associado estiver ausente. Faça backup do diretório de uploads
+junto com o banco MySQL e verifique os limites de armazenamento da hospedagem.
 Uma notícia agendada requer novo build depois da data de publicação.
 Revise os registros públicos antes de publicar: eles poderão ser lidos por qualquer visitante.
 Use `npm run build` para a versão que continua conectada à API, e `npm run dev`
@@ -173,6 +187,8 @@ para editar localmente. Valide o exportador com `npm run test:public`.
 - `DB_PATH`: opcional, caminho do arquivo JSON legado usado apenas na migração inicial para o MySQL; o padrão é `BackEnd/db.json`.
 - `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`: conexão com o banco MySQL de conteúdo (padrões: `127.0.0.1`, `3306`, `uca`, `uca_app`; a senha é obrigatória por variável ou pelo arquivo `mysql.json`).
 - `UCA_MYSQL_CONFIG_FILE`: opcional, caminho para o arquivo local de configuração do MySQL.
+- `UCA_VIDEO_STORAGE_DIR`: opcional, diretório persistente para arquivos de vídeo enviados;
+  use o mesmo diretório na API e no `build:public`.
 - `MYSQL_TABLE_PREFIX`: opcional, prefixo dos nomes das tabelas (usado pelos testes para isolar dados).
 
 Configure `uca-api-base` nos dois documentos HTML para a origem HTTPS da API, e configure o proxy reverso para encaminhar essa origem à API local na porta definida. A origem da API deve ser same-site com o site para que os cookies `SameSite=Strict` funcionem. Mantenha a API não exposta diretamente à Internet; use HTTPS, proxy reverso, limites de requisição e controles operacionais apropriados.

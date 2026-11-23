@@ -229,6 +229,7 @@
 
   async function refreshSession() {
     if (publicDataBase) return false;
+    const previousSession = session;
     const response = await fetch(apiUrl('/auth/session'), {
       headers: { Accept: 'application/json' },
       credentials: 'include',
@@ -236,6 +237,7 @@
     });
     if (!response.ok) throw new Error(`A API respondeu com o status ${response.status}.`);
     const result = await response.json();
+    if (session !== previousSession) return session.authenticated;
     const authenticated = result.authenticated === true && ['admin', 'member'].includes(result.role);
     session = {
       authenticated,
@@ -286,15 +288,29 @@
     if (!dialog.open) dialog.showModal();
   }
 
-  async function requireRegistration(route) {
+  async function requireRegistration() {
     await ready;
-    if (session.authenticated && ['admin', 'member'].includes(session.role)) return true;
+    const previousSession = session;
+    try {
+      const authenticated = await refreshSession();
+      apiAvailable = true;
+      updateInterface();
+      return authenticated;
+    } catch (error) {
+      console.error('Não foi possível validar a sessão de cadastro.', error);
+      if (session !== previousSession) return session.authenticated;
+      apiAvailable = false;
+      session = { authenticated: false, username: '', role: '', csrfToken: '' };
+      updateInterface();
+      return false;
+    }
+  }
+
+  async function openRegistrationAccess() {
+    await ready;
     openDialog(publicDataBase
       ? readOnlyMessage
-      : apiAvailable
-        ? 'Entre com uma conta Administrador UCA ou Membro UCA para continuar.'
-        : 'A API de acesso está indisponível. Verifique se o backend está iniciado.');
-    return false;
+      : apiAvailable ? '' : 'A API de acesso está indisponível. Verifique se o backend está iniciado.');
   }
 
   async function request(url, options = {}) {
@@ -323,6 +339,38 @@
       announceSessionChange();
     }
     return response;
+  }
+
+  function upload(url, body, onProgress) {
+    if (publicDataBase) return Promise.reject(new Error(readOnlyMessage));
+    if (!session.authenticated || !session.csrfToken) {
+      return Promise.reject(new Error('Entre com uma conta autorizada antes de enviar o vídeo.'));
+    }
+    const uploadSession = session;
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-CSRF-Token', uploadSession.csrfToken);
+      xhr.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable) onProgress(event.loaded, event.total);
+      });
+      xhr.addEventListener('load', () => {
+        if (!xhr.status) {
+          reject(new Error('Não foi possível conectar à API de vídeos.'));
+          return;
+        }
+        if (xhr.status === 401 && session === uploadSession) {
+          session = { authenticated: false, username: '', role: '', csrfToken: '' };
+          announceSessionChange();
+        }
+        resolve(new Response(xhr.responseText, { status: xhr.status }));
+      });
+      xhr.addEventListener('error', () => reject(new Error('Não foi possível conectar à API de vídeos.')));
+      xhr.addEventListener('abort', () => reject(new Error('O envio do vídeo foi cancelado.')));
+      xhr.send(body);
+    });
   }
 
   async function logout() {
@@ -623,6 +671,7 @@
     helpReturnFace = 'login';
     showFaceImmediately('login');
     if (scene) scene.hidden = false;
+    if (session.authenticated) announceSessionChange();
   });
 
   setFaceAccessibility('login');
@@ -641,6 +690,8 @@
     ready,
     refreshSession,
     request,
-    requireRegistration
+    upload,
+    requireRegistration,
+    openRegistrationAccess
   };
 })();

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { createPublicSnapshot } from './scripts/public-snapshot.js';
+import { collectUploadedVideos, createPublicSnapshot } from './scripts/public-snapshot.js';
 
 const require = createRequire(import.meta.url);
 
@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) => {
           // O conteúdo publicado vem do MySQL; db.json permanece apenas como fonte da migração inicial.
           const { MysqlStore } = require('./BackEnd/mysql-store.js');
           const { loadMysqlConfig } = require('./BackEnd/mysql-config.js');
+          const { getVideoStorageDirectory } = require('./BackEnd/video-uploads.js');
           const store = new MysqlStore(loadMysqlConfig());
           try {
             await store.initialize(path.join(root, 'BackEnd', 'db.json'));
@@ -69,6 +70,9 @@ export default defineConfig(({ mode }) => {
               competicoes: await store.list('competicoes'),
               videos: await store.list('videos')
             };
+            for (const asset of collectUploadedVideos(database.videos, getVideoStorageDirectory())) {
+              this.emitFile({ type: 'asset', ...asset });
+            }
             for (const [collection, records] of Object.entries(createPublicSnapshot(database))) {
               this.emitFile({
                 type: 'asset', fileName: `dados/${collection}.json`, source: JSON.stringify(records)
