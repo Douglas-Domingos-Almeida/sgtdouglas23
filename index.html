@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261124-auth-responsive">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261124-news-carousel-return">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -172,7 +172,7 @@
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/main.js?v=20261123-video-upload"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
-    <script src="js/news.js?v=20261024-news-badges" defer></script>
+    <script src="js/news.js?v=20261124-news-carousel-return" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261124-striped-progress-wait-25s"></script>
     <script type="module" src="js/competitions.js?v=20261026-competitions-v3"></script>
 
@@ -486,7 +486,7 @@
       <div class="news-section__header">
         <div class="news-section__heading">
           <span class="news-section__tag">Blog</span>
-          <h2>Últimas Notícias</h2>
+          <h2 tabindex="-1">Últimas Notícias</h2>
         </div>
         <a class="news-section__button" href="#noticias" aria-label="Ver todas as notícias">Ver todas as notícias</a>
       </div>
@@ -494,7 +494,30 @@
       <p class="news-section__intro">Fique por dentro das nossas novidades e histórias emocionantes.</p>
 
       <p class="news-home__status" id="homeNewsStatus" role="status" aria-live="polite">Carregando notícias...</p>
-      <div class="news-card-grid news-card-grid--home" id="homeNewsGrid" aria-live="polite" aria-busy="true"></div>
+      <div class="uca-news-carousel" id="homeNewsCarousel" role="region" aria-roledescription="carrossel" aria-label="Carrossel de últimas notícias" hidden>
+        <div class="uca-news-carousel__stage" id="homeNewsGrid" aria-busy="true"></div>
+        <div class="uca-news-carousel__controls" id="homeNewsControls" hidden>
+          <div class="uca-news-carousel__controlbar" role="group" aria-label="Controles das notícias">
+            <button class="uca-news-carousel__control" id="homeNewsPrevious" type="button" aria-label="Notícia anterior">
+              <span class="uca-news-carousel__arrow uca-news-carousel__arrow--previous" aria-hidden="true"></span>
+            </button>
+            <button class="uca-news-carousel__control uca-news-carousel__toggle" id="homeNewsToggle" type="button" aria-label="Pausar rotação automática" aria-pressed="true">
+              <span aria-hidden="true"></span>
+            </button>
+            <div class="uca-news-carousel__active">
+              <img class="uca-news-carousel__thumbnail" id="homeNewsThumbnail" alt="" aria-hidden="true" hidden>
+              <div class="uca-news-carousel__active-copy">
+                <span>Em destaque</span>
+                <p id="homeNewsActiveTitle"></p>
+              </div>
+            </div>
+            <button class="uca-news-carousel__control" id="homeNewsNext" type="button" aria-label="Próxima notícia">
+              <span class="uca-news-carousel__arrow uca-news-carousel__arrow--next" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="uca-news-carousel__indicators" id="homeNewsIndicators" role="group" aria-label="Selecionar notícia"></div>
+        </div>
+      </div>
     </section>
 
     <section class="news-section competition-section" id="proximos-eventos" aria-labelledby="upcoming-events-title">
