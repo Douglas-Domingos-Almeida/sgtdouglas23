@@ -121,7 +121,7 @@ Em **Acesso UCA**, informe `D. NASC` e `BRA` exatamente como estão na planilha.
 registro cujo BRA é `ADMBRA 0460` recebe o perfil de administrador; os demais são membros.
 Após cada acesso válido, a tela gira e apresenta outra tela de acesso idêntica,
 com os campos vazios para novo preenchimento. Durante a sessão, um membro já
-validado não pode ser informado novamente; a mensagem “Membro já cadastrado.”
+validado não pode ser informado novamente; a mensagem “Membro já registrado! Acesse Cadastro para inserir ou noticia ou depoimento ou video.”
 será exibida. Ao encerrar a sessão ou quando ela expirar, a lista é reiniciada.
 Ao encerrar a sessão em **Minha conta**, o site retorna à página inicial.
 Administradores podem

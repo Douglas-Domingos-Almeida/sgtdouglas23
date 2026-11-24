@@ -6855,9 +6855,13 @@ body:has(.admin-auth-dialog[open]) {
 }
 
 .admin-auth-dialog__title-sub {
+  width: min(150%, calc(100vw - 24px));
+  margin-left: 50%;
   font-size: max(0.5em, 0.875rem);
   letter-spacing: -0.02em;
   line-height: 1.28;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .admin-auth-dialog__notice {
@@ -7057,9 +7061,75 @@ body:has(.admin-auth-dialog[open]) {
   color: #202629;
 }
 
-.admin-auth-dialog[data-auth-state="submitting"] .button--primary[type="submit"] {
+.admin-auth-dialog__face--front .admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 2px solid #28e6eb;
+  border-radius: 999px;
+  opacity: 1;
+  transition: background-color 200ms ease, color 200ms ease, border-radius 200ms ease;
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"] {
+  background: #21183d;
+  color: #fff;
   cursor: wait;
-  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000, 0 0 5px #000;
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::before,
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::after {
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border-radius: 999px;
+  content: "";
+  animation: auth-progress-stripes 1s linear infinite;
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::before {
+  background: repeating-linear-gradient(135deg, #64636a 0 10px, #21183d 10px 20px);
+  background-size: 28.284px 100%;
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::after {
+  background: repeating-linear-gradient(135deg, #28e6eb 0 10px, #21183d 10px 20px);
+  background-size: 28.284px 100%;
+  clip-path: inset(0 calc(100% - var(--auth-progress, 0%)) 0 0);
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="complete"] {
+  border-color: #17613c;
+  background: #17613c;
+  color: #fff;
+  cursor: wait;
+}
+
+.admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="complete"]::before {
+  width: 0.4em;
+  height: 0.7em;
+  flex: 0 0 0.4em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+@keyframes auth-progress-stripes {
+  to { background-position: 28.284px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-auth-dialog__face--front .admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress] {
+    transition: none;
+  }
+
+  .admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::before,
+  .admin-auth-dialog__actions .button.button--primary[type="submit"][data-auth-progress="pending"]::after {
+    animation: none;
+  }
 }
 
 .admin-auth-dialog[data-auth-state="error"] .admin-auth-dialog__status {
@@ -7461,6 +7531,46 @@ body:has(.admin-auth-dialog[open]) {
   }
 }
 
+@media (min-width: 1025px) and (max-height: 1000px) {
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form {
+    height: auto;
+    max-height: calc(var(--auth-orb-size) * 0.84);
+    transform: translateY(calc(-50% + 30px));
+  }
+}
+
+@media (min-width: 901px) and (min-height: 1001px) {
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form {
+    top: 50%;
+    left: 0;
+    min-height: 0;
+    padding: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    transform: translateY(calc(-50% + 75px));
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form h2 {
+    margin-bottom: 0;
+    transform: none;
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__actions {
+    margin-top: 0;
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__actions .button--secondary {
+    width: fit-content;
+    margin-top: 0;
+    justify-self: center;
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__access-help-link {
+    width: fit-content;
+    justify-self: center;
+  }
+}
+
 @media (max-width: 340px), (max-height: 380px) {
   .admin-auth-dialog__face--front .admin-auth-dialog__form {
     max-height: calc(var(--auth-orb-size) * 0.74);
@@ -7503,6 +7613,43 @@ body:has(.admin-auth-dialog[open]) {
     height: auto;
     padding: 4px 6px;
     border-radius: 9px;
+  }
+}
+
+@media (max-width: 900px), (min-width: 901px) and (max-width: 1024px) and (max-height: 1000px) {
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form {
+    height: auto;
+    max-height: calc(var(--auth-orb-size) * 0.94);
+    transform: translateY(-50%);
+  }
+}
+
+@media (max-width: 560px), (max-height: 500px) {
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form {
+    max-height: calc(var(--auth-orb-size) * 0.98);
+    transform: translateY(calc(-50% + 15px));
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form h2 {
+    font-size: clamp(18px, calc(var(--auth-orb-size) * 0.056), 30px);
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__title-sub {
+    font-size: clamp(9px, calc(var(--auth-orb-size) * 0.031), 14px);
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__access-help-link {
+    font-size: clamp(11px, calc(var(--auth-orb-size) * 0.033), 14.4px);
+  }
+}
+
+@media (max-width: 340px) {
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__form {
+    transform: translateY(calc(-50% + 12px));
+  }
+
+  .admin-auth-dialog__face:is([data-auth-face-front], [data-auth-face-repeat]) .admin-auth-dialog__access-help-link {
+    padding: 0 0 12px;
   }
 }
 

@@ -69,6 +69,9 @@
   let flipInProgress = false;
   let flipGeneration = 0;
   let closeInProgress = false;
+  let dialogGeneration = 0;
+  let loginInProgress = false;
+  let stopLoginProgress = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   function setVisualState(state) {
@@ -185,6 +188,8 @@
 
   function closeDialog() {
     if (!dialog?.open || closeInProgress) return;
+    dialogGeneration += 1;
+    stopLoginProgress?.();
     if (reducedMotion.matches) {
       dialog.close();
       return;
@@ -446,6 +451,10 @@
       const formStatus = loginForm.querySelector('[role="status"]');
       const submit = loginForm.querySelector('[type="submit"]');
       const helpOpen = loginForm.querySelector('[data-auth-help-open]');
+      if (loginInProgress) {
+        if (formStatus) formStatus.textContent = 'Aguarde a validação em andamento.';
+        return;
+      }
       if (publicDataBase) {
         if (formStatus) formStatus.textContent = readOnlyMessage;
         return;
@@ -453,12 +462,33 @@
       const username = loginForm.elements.namedItem('username').value;
       const passwordInput = loginForm.elements.namedItem('password');
       const password = passwordInput.value;
+      const submitLabel = submit.textContent;
+      const currentDialogGeneration = dialogGeneration;
+      loginInProgress = true;
       submit.disabled = true;
       submit.setAttribute('aria-busy', 'true');
-      submit.textContent = 'Validando...';
+      submit.dataset.authProgress = 'pending';
+      let progress = 0;
+      const setProgress = (value) => {
+        progress = Math.min(100, Math.floor(value));
+        submit.style.setProperty('--auth-progress', `${progress}%`);
+        submit.textContent = `${progress}%`;
+      };
+      setProgress(0);
+      const startedAt = window.performance.now();
+      const progressReady = new Promise((resolve) => {
+        const progressTimer = window.setInterval(() => {
+          setProgress(Math.min(95, (window.performance.now() - startedAt) * 95 / 25000));
+          if (progress === 95) stopLoginProgress();
+        }, 50);
+        stopLoginProgress = () => {
+          window.clearInterval(progressTimer);
+          resolve();
+        };
+      });
       if (helpOpen) helpOpen.disabled = true;
       setVisualState('submitting');
-      if (formStatus) formStatus.textContent = 'Validando autorização...';
+      if (formStatus) formStatus.textContent = 'Validação: progresso visual.';
       try {
         const response = await fetch(apiUrl('/auth/login'), {
           method: 'POST',
@@ -483,10 +513,37 @@
         }
         loginForm.reset();
         resetPasswordVisibility(loginForm);
-        if (formStatus) formStatus.textContent = '';
-        setVisualState('success');
         updateInterface();
-        if (dialog?.open) {
+        if (dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
+          await progressReady;
+        }
+        if (dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
+          if (!reducedMotion.matches) {
+            const initialProgress = progress;
+            await new Promise((resolve) => {
+              const completionStartedAt = window.performance.now();
+              const completionTimer = window.setInterval(() => {
+                const fraction = Math.min(1, (window.performance.now() - completionStartedAt) / 350);
+                setProgress(initialProgress + (100 - initialProgress) * fraction);
+                if (fraction === 1) stopLoginProgress();
+              }, 50);
+              stopLoginProgress = () => {
+                window.clearInterval(completionTimer);
+                resolve();
+              };
+            });
+          }
+        }
+        if (dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
+          setProgress(100);
+          submit.dataset.authProgress = 'complete';
+          submit.textContent = '100% · Concluído';
+          if (formStatus) formStatus.textContent = 'Autorização concluída.';
+          setVisualState('success');
+          await new Promise((resolve) => window.setTimeout(resolve, reducedMotion.matches ? 250 : 650));
+        }
+        if (dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
+          if (formStatus) formStatus.textContent = '';
           if (loginForm === form) showFace('repeat', repeatForm?.elements.namedItem('username'));
           else showFace('login', form?.elements.namedItem('username'));
         } else {
@@ -494,16 +551,23 @@
         }
       } catch (error) {
         console.error('Não foi possível iniciar a sessão.', error);
-        setVisualState('error');
-        if (formStatus) {
+        if (dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
+          setVisualState('error');
+        }
+        if (formStatus && dialog?.open && !closeInProgress && currentDialogGeneration === dialogGeneration) {
           formStatus.textContent = error instanceof TypeError
             ? 'Não foi possível conectar à API de acesso. Verifique se o backend está em execução e tente novamente.'
             : error.message;
         }
       } finally {
+        stopLoginProgress?.();
+        stopLoginProgress = null;
+        loginInProgress = false;
         submit.disabled = false;
         submit.removeAttribute('aria-busy');
-        submit.textContent = 'Autorização para Cadastro';
+        delete submit.dataset.authProgress;
+        submit.style.removeProperty('--auth-progress');
+        submit.textContent = submitLabel;
         if (helpOpen) helpOpen.disabled = false;
       }
     });
@@ -660,6 +724,8 @@
   });
 
   dialog?.addEventListener('close', () => {
+    dialogGeneration += 1;
+    stopLoginProgress?.();
     flipGeneration += 1;
     closeInProgress = false;
     dialog.classList.remove('admin-auth-dialog--closing', 'is-flipping');

@@ -216,7 +216,7 @@ test('impede repetir o mesmo membro na sessão e libera após encerrá-la', asyn
   assert.equal(Object.hasOwn(firstBody, 'memberId'), false);
   const firstDuplicate = await login('shared', 'first', cookie);
   assert.equal(firstDuplicate.status, 409);
-  assert.deepEqual(await firstDuplicate.json(), { message: 'Membro já cadastrado.' });
+  assert.deepEqual(await firstDuplicate.json(), { message: 'Membro já registrado! Acesse Cadastro para inserir ou noticia ou depoimento ou video.' });
   assert.equal((await login('shared', 'first')).status, 200);
 
   const wrong = await login('shared', 'wrong', cookie);
@@ -233,7 +233,7 @@ test('impede repetir o mesmo membro na sessão e libera após encerrá-la', asyn
 
   const duplicate = await login('shared', 'first', secondCookie);
   assert.equal(duplicate.status, 409);
-  assert.deepEqual(await duplicate.json(), { message: 'Membro já cadastrado.' });
+  assert.deepEqual(await duplicate.json(), { message: 'Membro já registrado! Acesse Cadastro para inserir ou noticia ou depoimento ou video.' });
   const session = await fetch(`${base}/auth/session`, { headers: { Cookie: secondCookie } });
   assert.equal((await session.json()).authenticated, true);
 

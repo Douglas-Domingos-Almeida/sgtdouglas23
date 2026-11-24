@@ -294,7 +294,7 @@ server.use(async (request, response, next) => {
     }
     if (currentSession?.validatedMemberIds.has(user.memberId)) {
       response.setHeader('Cache-Control', 'no-store');
-      response.status(409).json({ message: 'Membro já cadastrado.' });
+      response.status(409).json({ message: 'Membro já registrado! Acesse Cadastro para inserir ou noticia ou depoimento ou video.' });
       return;
     }
     for (const [tokenHash, activeSession] of sessions) {

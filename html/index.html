@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../css/style-modern.css?v=20261123-video-upload">
+  <link rel="stylesheet" href="../css/style-modern.css?v=20261124-auth-title">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -90,7 +90,7 @@
         <div class="admin-auth-dialog__flipper" data-auth-flipper>
           <section class="admin-auth-dialog__face admin-auth-dialog__face--front" data-auth-face-front>
             <form class="admin-auth-dialog__form" id="adminAuthForm">
-              <h2 id="adminAuthTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">Administrador / Membros</span></h2>
+              <h2 id="adminAuthTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">(Somente para Membros Cadastrados)</span></h2>
               <label for="adminAuthUsername">Login</label>
               <input id="adminAuthUsername" name="username" type="text" autocomplete="username" aria-label="Login, data de nascimento conforme a planilha" placeholder="Data de nascimento" maxlength="100" required>
               <label for="adminAuthPassword">Senha</label>
@@ -106,7 +106,7 @@
               </div>
               <p class="admin-auth-dialog__status" id="adminAuthStatus" role="status" aria-live="polite"></p>
               <div class="admin-auth-dialog__actions">
-                <button class="button button--primary" type="submit">Autorização para Cadastro</button>
+                <button class="button button--primary" type="submit">Para Realizar Cadastros - Click Aqui</button>
                 <button class="button button--secondary" type="button" data-auth-home>Voltar à Página Inicial</button>
               </div>
               <button class="admin-auth-dialog__access-help-link" type="button" data-auth-help-open>Como solicitar acesso?</button>
@@ -115,7 +115,7 @@
 
           <section class="admin-auth-dialog__face admin-auth-dialog__face--front admin-auth-dialog__face--back" data-auth-face-second aria-hidden="true" inert hidden>
             <form class="admin-auth-dialog__form" id="adminAuthSecondForm">
-              <h2 id="adminAuthSecondTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">Administrador / Membros</span></h2>
+              <h2 id="adminAuthSecondTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">(Somente para Membros Cadastrados)</span></h2>
               <p>Cadastro de novo membro</p>
               <label for="adminMemberName">Nome</label>
               <input id="adminMemberName" name="name" type="text" autocomplete="name" maxlength="200" required>
@@ -173,7 +173,7 @@
     <script src="../js/main.js?v=20261123-video-upload"></script>
     <script src="../js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="../js/news.js?v=20261024-news-badges" defer></script>
-    <script type="module" src="../js/admin-auth.js?v=20261123-video-upload"></script>
+    <script type="module" src="../js/admin-auth.js?v=20261124-striped-progress-wait-25s"></script>
     <script type="module" src="../js/competitions.js?v=20261026-competitions-v3"></script>
 
   <main class="restricted-access page__view page__view--hidden page" data-view="acesso-restrito" aria-labelledby="restrictedAccessTitle" aria-hidden="true" inert>
@@ -182,7 +182,7 @@
     <p>Para continuar, realize seu cadastro e solicite autorização de acesso.</p>
     <p><strong>Faça parte da nossa equipe!</strong></p>
     <div class="restricted-access__actions">
-      <button class="button button--primary" type="button" data-restricted-access-login>Acesso UCA — Administrador / Membros</button>
+      <button class="button button--primary" type="button" data-restricted-access-login>Acesso UCA — Somente para Membros Cadastrados</button>
       <a class="button button--secondary" href="#home" data-route="home">Voltar à Página Inicial</a>
     </div>
     <p role="status" data-restricted-access-status></p>
