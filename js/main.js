@@ -1843,6 +1843,14 @@ document.addEventListener('DOMContentLoaded', () => {
     link.addEventListener('mouseleave', () => link.classList.remove('site-header__link--clicked'));
   });
 
+  document.querySelector('.site-header--home')?.addEventListener('click', (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || link === registrationMenuLink) return;
+    if (/^#(?:resultado-(?:ranking|historico|complemento)|cadastro(?:-.+)?)$/.test(link.getAttribute('href'))) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  });
+
   if (athleteSearchForm) initAthleteSearch(athleteSearchForm);
 
   if (menuToggle && mainNavigation) {
@@ -1882,20 +1890,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = siteSearch.querySelector('.site-search__input');
     const searchClose = siteSearch.querySelector('.site-search__close');
     const searchStatus = siteSearch.querySelector('.site-search__status');
-    const mobileHeaderQuery = window.matchMedia('(max-width: 640px)');
     let highlightTimer = null;
 
     const normalizeText = window.UCAUtils.normalizeText;
 
     const setSearchOpen = (isOpen, restoreFocus = false, focusInput = true) => {
-      const shouldOpen = isOpen || mobileHeaderQuery.matches;
-      siteSearch.hidden = !shouldOpen;
-      searchToggle.setAttribute('aria-expanded', String(!mobileHeaderQuery.matches && shouldOpen));
+      siteSearch.hidden = !isOpen;
+      searchToggle.setAttribute('aria-expanded', String(isOpen));
       searchStatus.hidden = true;
 
       if (isOpen && focusInput) {
         searchInput.focus();
-      } else if (!shouldOpen && restoreFocus) {
+      } else if (!isOpen && restoreFocus) {
         searchToggle.focus();
       }
     };
@@ -1945,7 +1951,6 @@ document.addEventListener('DOMContentLoaded', () => {
     searchToggle.addEventListener('click', () => setSearchOpen(siteSearch.hidden));
     searchClose.addEventListener('click', () => setSearchOpen(false, true));
     searchInput.addEventListener('input', () => { searchStatus.hidden = true; });
-    mobileHeaderQuery.addEventListener('change', (event) => setSearchOpen(event.matches, false, false));
     siteSearch.addEventListener('submit', (event) => {
       event.preventDefault();
       runSearch();
@@ -1956,7 +1961,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', (event) => {
       if (!siteSearch.hidden && !siteSearch.contains(event.target) && !searchToggle.contains(event.target)) setSearchOpen(false);
     });
-    setSearchOpen(mobileHeaderQuery.matches, false, false);
+    setSearchOpen(false, false, false);
   }
   const heroVideo = document.querySelector('.hero__video');
   const heroSection = document.querySelector('.hero');
