@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261124-news-carousel-return">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261125-video-motion-v24">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -170,7 +170,8 @@
     </dialog>
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
-    <script src="js/main.js?v=20261123-video-upload"></script>
+    <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
+    <script src="js/main.js?v=20261125-video-motion-v20"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261124-news-carousel-return" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261124-striped-progress-wait-25s"></script>
@@ -561,94 +562,72 @@
       </section>
     </section>
 
-    <section class="juntos-podemos-videos" id="inicio" aria-label="Atletismo Master">
-      <header class="juntos-podemos-videos__header">
-        <span class="juntos-podemos-videos__eyebrow">Atletismo Master</span>
-        <p>A UCA reúne notícia, humor, entretenimento em torno do esporte master, amizade e de conquistas de nosso time.</p>
-      </header>
+    <section class="juntos-podemos-videos" id="inicio" data-tone="field" aria-labelledby="juntos-podemos-videos-title">
+      <div class="juntos-podemos-videos__inner">
+        <header class="juntos-podemos-videos__intro">
+          <h1 id="juntos-podemos-videos-title">Atletismo Master, em movimento</h1>
+          <p class="juntos-podemos-videos__purpose">A UCA reúne notícias, humor e entretenimento em torno do esporte master, da amizade e das conquistas do nosso time.</p>
+        </header>
 
-      <div class="juntos-podemos-videos__feature">
-        <div class="juntos-podemos-videos__main">
-          <video class="juntos-podemos-videos__main-player" controls playsinline preload="metadata" aria-label="Velocista de Blumenau é dono da melhor marca do mundo na categoria master">
-            <source type="video/mp4">
-            Seu navegador não suporta a reprodução de vídeos.
-          </video>
-          <h2 class="juntos-podemos-videos__main-title" data-main-video-title>Velocista de Blumenau é dono da melhor marca do mundo na categoria master</h2>
-          <p class="juntos-podemos-videos__status" data-main-video-status role="status" hidden></p>
-        </div>
+        <div class="juntos-podemos-videos__layout" data-slider-content>
+          <div class="juntos-podemos-videos__story" data-story>
+            <p class="juntos-podemos-videos__category" data-category>Conquistas</p>
+            <div class="juntos-podemos-videos__title">
+              <h2 data-title>Velocista de Blumenau é dono da melhor marca do mundo na categoria master</h2>
+            </div>
+            <p class="juntos-podemos-videos__description" data-description>Histórias de velocidade e conquistas que inspiram o atletismo Master.</p>
+            <p class="juntos-podemos-videos__credit" data-credit hidden></p>
+            <p class="juntos-podemos-videos__details" data-details></p>
+          </div>
 
-        <aside class="juntos-podemos-videos__info" aria-labelledby="juntos-podemos-videos-info-title">
-          <span class="juntos-podemos-videos__info-label">Nossa comunidade</span>
-          <h2 id="juntos-podemos-videos-info-title">Experiência que inspira. Movimento que transforma.</h2>
-          <p>Conheça a UCA e acompanhe histórias de superação e paixão pelo atletismo Master.</p>
-          <a class="button--primary button" href="#cadastro" data-route="cadastro">Faça parte da UCA</a>
-        </aside>
-      </div>
-
-      <section class="juntos-podemos-videos__latest" aria-labelledby="juntos-podemos-videos-latest-title">
-        <div class="juntos-podemos-videos__latest-heading">
-          <div>
-            <span class="juntos-podemos-videos__eyebrow">Da pista para inspirar</span>
-            <h2 id="juntos-podemos-videos-latest-title">Últimos vídeos</h2>
+          <div class="juntos-podemos-videos__stage-wrap">
+            <div class="juntos-podemos-videos__stage" data-stage role="group" aria-label="Vídeo em destaque e prévias">
+              <div class="juntos-podemos-videos__layer juntos-podemos-videos__layer--previous" data-layer data-depth="0.35" aria-hidden="true">
+                <img src="examples/assets/editorial-video/master-pta-2022.jpg" data-previous-poster alt="">
+                <span data-previous-label hidden></span>
+              </div>
+              <div class="juntos-podemos-videos__layer juntos-podemos-videos__layer--next" data-layer data-depth="0.75" aria-hidden="true">
+                <img src="examples/assets/editorial-video/bill-collins.jpg" data-next-poster alt="">
+                <span data-next-label hidden></span>
+              </div>
+              <div class="juntos-podemos-videos__viewport" data-media-viewport>
+                <div class="juntos-podemos-videos__media" data-media-panel>
+                  <video class="juntos-podemos-videos__player" data-video poster="examples/assets/editorial-video/velocista-blumenau.jpg" controls playsinline preload="metadata" aria-label="Velocista de Blumenau é dono da melhor marca do mundo na categoria master">
+                    <source type="video/mp4">
+                    Seu navegador não suporta a reprodução de vídeos.
+                  </video>
+                  <button class="juntos-podemos-videos__play" type="button" data-play aria-label="Reproduzir vídeo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15L20 12z"/></svg>
+                  </button>
+                  <div class="juntos-podemos-videos__external" data-external-video hidden>
+                    <img data-external-poster alt="">
+                    <span class="juntos-podemos-videos__external-fallback" data-external-fallback hidden></span>
+                    <a class="juntos-podemos-videos__external-link" data-external-link target="_blank" rel="noopener noreferrer">Assistir no YouTube</a>
+                  </div>
+                </div>
+              </div>
+              <span class="juntos-podemos-videos__frame-mark" aria-hidden="true"></span>
+            </div>
+            <nav class="juntos-podemos-videos__navigation" aria-label="Navegação dos vídeos">
+              <button class="juntos-podemos-videos__arrow" type="button" data-previous aria-label="Vídeo anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+              </button>
+              <button class="juntos-podemos-videos__arrow" type="button" data-next aria-label="Próximo vídeo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </nav>
+            <p class="juntos-podemos-videos__position">
+              <span data-current>01</span>
+              <span aria-hidden="true">/</span>
+              <span data-total>05</span>
+            </p>
+            <p class="juntos-podemos-videos__status" data-media-status role="status" hidden></p>
+            <p class="visually-hidden" data-announcement role="status" aria-live="polite"></p>
+            <p class="juntos-podemos-videos__status" data-registered-video-status role="status" aria-live="polite" hidden></p>
           </div>
         </div>
-
-        <p data-registered-video-status role="status" hidden></p>
-        <div class="juntos-podemos-videos__gallery" aria-label="Vídeos recentes de atletismo Master">
-          <article class="juntos-podemos-videos__card">
-            <button class="juntos-podemos-videos__open" type="button" data-video-title="Bill Collins M65 world record in 100" aria-label="Reproduzir vídeo: Bill Collins M65 world record in 100">
-              <span class="juntos-podemos-videos__thumbnail">
-                <span class="juntos-podemos-videos__thumbnail-fallback" aria-hidden="true">Bill Collins • 100 m</span>
-                <video class="juntos-podemos-videos__preview" data-video-preview muted playsinline preload="none" aria-hidden="true" tabindex="-1">
-                  <source data-video-id="billCollins" type="video/mp4">
-                </video>
-                <span class="juntos-podemos-videos__play" aria-hidden="true"></span>
-              </span>
-            </button>
-            <h3>Bill Collins M65 world record in 100</h3>
-          </article>
-
-          <article class="juntos-podemos-videos__card">
-            <button class="juntos-podemos-videos__open" type="button" data-video-title="Atletismo Master velocista mais rápido das Américas é de Blumenau" aria-label="Reproduzir vídeo: Atletismo Master velocista mais rápido das Américas é de Blumenau">
-              <span class="juntos-podemos-videos__thumbnail">
-                <span class="juntos-podemos-videos__thumbnail-fallback" aria-hidden="true">Velocidade • Blumenau</span>
-                <video class="juntos-podemos-videos__preview" data-video-preview muted playsinline preload="none" aria-hidden="true" tabindex="-1">
-                  <source data-video-id="atletismoBlumenau" type="video/mp4">
-                </video>
-                <span class="juntos-podemos-videos__play" aria-hidden="true"></span>
-              </span>
-            </button>
-            <h3>Atletismo Master velocista mais rápido das Américas é de Blumenau</h3>
-          </article>
-
-          <article class="juntos-podemos-videos__card">
-            <button class="juntos-podemos-videos__open" type="button" data-video-title="Recorde mundial de Bill Collins na categoria M65 nos 100 metros" aria-label="Reproduzir vídeo: Recorde mundial de Bill Collins na categoria M65 nos 100 metros">
-              <span class="juntos-podemos-videos__thumbnail">
-                <span class="juntos-podemos-videos__thumbnail-fallback" aria-hidden="true">Recorde mundial • 100 m</span>
-                <video class="juntos-podemos-videos__preview" data-video-preview muted playsinline preload="none" aria-hidden="true" tabindex="-1">
-                  <source data-video-id="arizona" type="video/mp4">
-                </video>
-                <span class="juntos-podemos-videos__play" aria-hidden="true"></span>
-              </span>
-            </button>
-            <h3>Arizona Masters Track 400M Sprinter Doug Thomson</h3>
-          </article>
-
-          <article class="juntos-podemos-videos__card">
-            <button class="juntos-podemos-videos__open" type="button" data-video-title="100m masculino cat 35 anos Master Pta 2022" aria-label="Reproduzir vídeo: 100m masculino cat 35 anos Master Pta 2022">
-              <span class="juntos-podemos-videos__thumbnail">
-                <span class="juntos-podemos-videos__thumbnail-fallback" aria-hidden="true">100 m • Master Pta 2022</span>
-                <video class="juntos-podemos-videos__preview" data-video-preview muted playsinline preload="none" aria-hidden="true" tabindex="-1">
-                  <source data-video-id="masterPta2022" type="video/mp4">
-                </video>
-                <span class="juntos-podemos-videos__play" aria-hidden="true"></span>
-              </span>
-            </button>
-            <h3>100m masculino cat 35 anos Master Pta 2022</h3>
-          </article>
-        </div>
-      </section>
-
+        <p class="juntos-podemos-videos__empty" data-empty-state hidden>Nenhum vídeo está disponível neste momento.</p>
+      </div>
     </section>
 
     <section class="card-marquee" aria-labelledby="card-marquee-title">

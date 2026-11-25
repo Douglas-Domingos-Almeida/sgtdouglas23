@@ -1,13 +1,6 @@
 const mainScriptUrl = document.currentScript.src;
 const mobileVideoUrl = new URL('../Videos/Video UCA.mp4', mainScriptUrl).href;
 const apiBaseUrl = document.querySelector('meta[name="uca-api-base"]')?.content || 'http://127.0.0.1:3000';
-const juntosPodemosVideoUrls = {
-  velocista: new URL('../Videos/Velocista de Blumenau é dono da melhor marca do mundo na categoria master.mp4', mainScriptUrl).href,
-  billCollins: new URL('../Videos/Bill Collins M65 world record in 100.mp4', mainScriptUrl).href,
-  atletismoBlumenau: new URL('../Videos/Atletismo Master velocista mais rápido das Américas é de Blumenau.mp4', mainScriptUrl).href,
-  arizona: new URL('../Videos/Arizona Masters Track 400M Sprinter Doug Thomson.mp4', mainScriptUrl).href,
-  masterPta2022: new URL('../Videos/100m masculino cat 35 anos Master Pta 2022.mp4', mainScriptUrl).href
-};
 const athleteRankingApi = 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/';
 const testimonialsApi = new URL('/depoimentos', apiBaseUrl).href;
 const testimonialsById = new Map();
@@ -1161,127 +1154,467 @@ function initJuntosPodemosVideos() {
   const section = document.querySelector('.juntos-podemos-videos');
   if (!section) return;
 
-  const mainPlayer = section.querySelector('.juntos-podemos-videos__main-player');
-  const mainStatus = section.querySelector('[data-main-video-status]');
+  const content = section.querySelector('[data-slider-content]');
+  const story = section.querySelector('[data-story]');
+  const stage = section.querySelector('[data-stage]');
+  const stageWrap = section.querySelector('.juntos-podemos-videos__stage-wrap');
+  const mediaViewport = section.querySelector('[data-media-viewport]');
+  const mediaPanel = section.querySelector('[data-media-panel]');
+  const mainPlayer = section.querySelector('[data-video]');
   const mainSource = mainPlayer?.querySelector('source');
-  const mainTitle = section.querySelector('[data-main-video-title]');
-  const gallery = section.querySelector('.juntos-podemos-videos__gallery');
+  const externalMedia = section.querySelector('[data-external-video]');
+  const externalPoster = section.querySelector('[data-external-poster]');
+  const externalFallback = section.querySelector('[data-external-fallback]');
+  const externalLink = section.querySelector('[data-external-link]');
+  const title = section.querySelector('[data-title]');
+  const description = section.querySelector('[data-description]');
+  const category = section.querySelector('[data-category]');
+  const credit = section.querySelector('[data-credit]');
+  const details = section.querySelector('[data-details]');
+  const current = section.querySelector('[data-current]');
+  const total = section.querySelector('[data-total]');
+  const previousPoster = section.querySelector('[data-previous-poster]');
+  const nextPoster = section.querySelector('[data-next-poster]');
+  const previousLabel = section.querySelector('[data-previous-label]');
+  const nextLabel = section.querySelector('[data-next-label]');
+  const playButton = section.querySelector('[data-play]');
+  const previousButton = section.querySelector('[data-previous]');
+  const nextButton = section.querySelector('[data-next]');
+  const mediaStatus = section.querySelector('[data-media-status]');
+  const announcement = section.querySelector('[data-announcement]');
   const registeredStatus = section.querySelector('[data-registered-video-status]');
+  const emptyState = section.querySelector('[data-empty-state]');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  if (!mainPlayer || !mainSource || !mainStatus || !mainTitle || !gallery || !registeredStatus) return;
+  const requiredElements = [
+    content, story, stage, stageWrap, mediaViewport, mediaPanel, mainPlayer, mainSource, externalMedia, externalPoster, externalFallback,
+    externalLink, title, description, category, credit, details, current, total, previousPoster, nextPoster,
+    previousLabel, nextLabel, playButton, previousButton, nextButton,
+    mediaStatus, announcement, registeredStatus, emptyState
+  ];
+  if (requiredElements.some((element) => !element)) {
+    console.error('Não foi possível iniciar o slider de vídeos: faltam elementos obrigatórios.');
+    return;
+  }
 
-  mainSource.src = juntosPodemosVideoUrls.velocista;
-  mainPlayer.load();
-  section.querySelectorAll('source[data-video-id]').forEach((source) => {
-    const videoUrl = juntosPodemosVideoUrls[source.dataset.videoId];
-    if (videoUrl) source.src = videoUrl;
-  });
+  const localVideos = window.UcaEditorialVideoData;
+  if (!Array.isArray(localVideos) || localVideos.length === 0) {
+    content.hidden = true;
+    emptyState.hidden = false;
+    setStatus(registeredStatus, 'Não foi possível carregar a lista local de vídeos.');
+    console.error('Não foi possível iniciar o slider de vídeos: os dados locais estão indisponíveis.');
+    return;
+  }
 
-  const setStatus = (element, message) => {
+  function setStatus(element, message) {
     element.textContent = message;
     element.hidden = !message;
+  }
+
+  let videos = [...localVideos];
+  let activeIndex = 0;
+  let storyTimerId = 0;
+  let pointerFrame = 0;
+  let pointerPosition = { x: 0, y: 0 };
+  let touchStart = null;
+  let transition = null;
+  const pendingNavigation = [];
+
+  const formatDuration = (seconds) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    return `${minutes}:${String(remainder).padStart(2, '0')}`;
   };
 
-  let playbackRequest = 0;
+  function setLayerPreview(image, label, video) {
+    if (video.poster) {
+      image.src = video.poster;
+      image.hidden = false;
+      label.hidden = true;
+      return;
+    }
+    image.removeAttribute('src');
+    image.hidden = true;
+    label.textContent = video.title;
+    label.hidden = false;
+  }
 
+  function updateLayers() {
+    if (videos.length < 2) {
+      previousPoster.removeAttribute('src');
+      nextPoster.removeAttribute('src');
+      previousPoster.hidden = true;
+      nextPoster.hidden = true;
+      previousLabel.hidden = true;
+      nextLabel.hidden = true;
+      return;
+    }
+    const previousIndex = (activeIndex - 1 + videos.length) % videos.length;
+    const nextIndex = (activeIndex + 1) % videos.length;
+    setLayerPreview(previousPoster, previousLabel, videos[previousIndex]);
+    setLayerPreview(nextPoster, nextLabel, videos[nextIndex]);
+  }
+
+  function updateNavigation() {
+    total.textContent = String(videos.length).padStart(2, '0');
+    previousButton.disabled = videos.length < 2;
+    nextButton.disabled = videos.length < 2;
+  }
+
+  function updateSlide(nextIndex, announceChange) {
+    if (videos.length === 0) {
+      content.hidden = true;
+      emptyState.hidden = false;
+      return;
+    }
+
+    activeIndex = (nextIndex + videos.length) % videos.length;
+    const selected = videos[activeIndex];
+    mainPlayer.pause();
+    mainPlayer.hidden = selected.kind === 'youtube';
+    playButton.hidden = selected.kind === 'youtube';
+    playButton.setAttribute('aria-label', `Reproduzir vídeo: ${selected.title}`);
+    externalMedia.hidden = selected.kind !== 'youtube';
+    mainSource.removeAttribute('src');
+    mainSource.removeAttribute('type');
+    mainPlayer.removeAttribute('poster');
+    mainPlayer.setAttribute('aria-label', selected.title);
+
+    if (selected.kind === 'youtube') {
+      externalLink.href = selected.src;
+      externalLink.setAttribute('aria-label', `Assistir no YouTube: ${selected.title}`);
+      externalPoster.hidden = !selected.poster;
+      externalPoster.alt = selected.poster ? `Prévia: ${selected.title}` : '';
+      externalFallback.textContent = selected.title;
+      externalFallback.hidden = Boolean(selected.poster);
+      if (selected.poster) externalPoster.src = selected.poster;
+      else externalPoster.removeAttribute('src');
+      setStatus(mediaStatus, '');
+    } else {
+      externalPoster.removeAttribute('src');
+      externalFallback.hidden = true;
+      externalLink.removeAttribute('href');
+      mainPlayer.poster = selected.poster || '';
+      mainSource.src = selected.src;
+      mainSource.type = selected.type || 'video/mp4';
+      mainPlayer.load();
+      setStatus(mediaStatus, 'Carregando vídeo…');
+    }
+
+    title.textContent = selected.title;
+    description.textContent = selected.description || 'Conteúdo da comunidade UCA sobre Atletismo Master.';
+    category.textContent = selected.category || 'Comunidade';
+    credit.textContent = selected.credit || '';
+    credit.hidden = !selected.credit;
+    details.hidden = selected.kind === 'youtube';
+    details.textContent = selected.kind === 'youtube' ? '' : selected.duration
+      ? `Vídeo • ${formatDuration(selected.duration)}`
+      : 'Vídeo cadastrado pela comunidade';
+    current.textContent = String(activeIndex + 1).padStart(2, '0');
+    section.dataset.tone = selected.tone || 'community';
+    updateLayers();
+
+    if (announceChange) {
+      announcement.textContent = `Conteúdo ${activeIndex + 1} de ${videos.length}: ${selected.title}`;
+    }
+    story.classList.add('is-changing');
+    window.clearTimeout(storyTimerId);
+    storyTimerId = window.setTimeout(() => story.classList.remove('is-changing'), 240);
+  }
+
+  function captureMedia() {
+    const snapshot = document.createElement('div');
+    snapshot.className = 'juntos-podemos-videos__snapshot';
+    snapshot.setAttribute('aria-hidden', 'true');
+    snapshot.inert = true;
+
+    if (!externalMedia.hidden) {
+      snapshot.append(externalMedia.cloneNode(true));
+    } else {
+      const showFrame = mainPlayer.readyState >= 2 && mainPlayer.videoWidth &&
+        (!mainPlayer.paused || mainPlayer.currentTime > 0 || !mainPlayer.poster);
+      if (showFrame) {
+        const frame = document.createElement('canvas');
+        frame.width = mainPlayer.videoWidth;
+        frame.height = mainPlayer.videoHeight;
+        const context = frame.getContext('2d');
+        if (context) {
+          try {
+            context.drawImage(mainPlayer, 0, 0, frame.width, frame.height);
+            snapshot.append(frame);
+          } catch (error) {
+            console.warn('Não foi possível capturar o quadro do vídeo para a transição.', error);
+          }
+        } else {
+          console.warn('Não foi possível preparar o quadro do vídeo para a transição.');
+        }
+      }
+      if (!snapshot.firstChild && mainPlayer.poster) {
+        const poster = document.createElement('img');
+        poster.src = mainPlayer.poster;
+        poster.alt = '';
+        snapshot.append(poster);
+      }
+      if (!playButton.hidden) {
+        const playIcon = playButton.cloneNode(true);
+        playIcon.removeAttribute('data-play');
+        snapshot.append(playIcon);
+      }
+    }
+    return snapshot;
+  }
+
+  function showSlide(direction, announceChange = true) {
+    if (videos.length < 2) return;
+    if (transition) {
+      pendingNavigation.push({ direction, announceChange });
+      return;
+    }
+    if (reducedMotion.matches || document.hidden) {
+      updateSlide(activeIndex + direction, announceChange);
+      return;
+    }
+
+    const previousTop = stageWrap.getBoundingClientRect().top + window.scrollY;
+    const snapshot = captureMedia();
+    const snapshotViewport = mediaViewport.cloneNode(false);
+    snapshotViewport.removeAttribute('data-media-viewport');
+    snapshotViewport.classList.add('juntos-podemos-videos__viewport--snapshot');
+    snapshotViewport.setAttribute('aria-hidden', 'true');
+    snapshotViewport.inert = true;
+    snapshotViewport.append(snapshot);
+    stage.append(snapshotViewport);
+    stage.classList.add('is-transitioning');
+    const layers = Array.from(stage.querySelectorAll('[data-layer]'));
+    const layerSnapshots = layers.map((layer) => {
+      const copy = layer.cloneNode(true);
+      copy.removeAttribute('data-layer');
+      stage.append(copy);
+      return copy;
+    });
+    const oldTitle = title.cloneNode(true);
+    oldTitle.removeAttribute('data-title');
+    oldTitle.classList.add('juntos-podemos-videos__title-snapshot');
+    oldTitle.setAttribute('aria-hidden', 'true');
+    title.parentElement.append(oldTitle);
+    updateSlide(activeIndex + direction, announceChange);
+    story.classList.remove('is-changing');
+    mediaPanel.inert = true;
+
+    const options = { duration: 700, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' };
+    const offset = previousTop - (stageWrap.getBoundingClientRect().top + window.scrollY);
+    const alignment = offset ? stageWrap.animate([
+      { transform: `translateY(${offset}px)` },
+      { transform: 'translateY(0)' }
+    ], options) : null;
+    const outgoing = snapshotViewport.animate([
+      { transform: 'translateY(0%) scale(1)', opacity: 1, filter: 'blur(0px)' },
+      { transform: `translateY(${-direction * 20}%) scale(0.9)`, opacity: 0.65, filter: 'blur(2px)' },
+      { transform: `translateY(${-direction * 45}%) scale(0.8)`, opacity: 0, filter: 'blur(0px)' }
+    ], options);
+    const incoming = mediaViewport.animate([
+      { transform: `translateY(${direction * 45}%) scale(0.8)`, opacity: 0, filter: 'blur(2px)' },
+      { transform: `translateY(${direction * 20}%) scale(0.9)`, opacity: 0.75, filter: 'blur(1px)' },
+      { transform: 'translateY(0%) scale(1)', opacity: 1, filter: 'blur(0px)' }
+    ], options);
+    const layerAnimations = layers.flatMap((layer, index) => {
+      const distance = index === 0 ? 20 : 36;
+      const opacity = getComputedStyle(layer).opacity;
+      return [
+        layerSnapshots[index].animate([
+          { transform: 'translateY(0)' },
+          { transform: `translateY(${-direction * distance}%)`, opacity: 0 }
+        ], options),
+        layer.animate([
+          { transform: `translateY(${direction * distance}%)`, opacity: 0 },
+          { transform: 'translateY(0)', opacity }
+        ], options)
+      ];
+    });
+    const exitMask = direction > 0 ? 'inset(0 0 100% 0)' : 'inset(100% 0 0 0)';
+    const entranceMask = direction > 0 ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)';
+    const titleAnimations = [
+      oldTitle.animate([
+        { transform: 'translateY(0)', opacity: 1, clipPath: 'inset(0 0 0 0)' },
+        { transform: `translateY(${-direction * 20}%)`, opacity: 0, clipPath: exitMask, offset: 0.45 },
+        { transform: `translateY(${-direction * 20}%)`, opacity: 0, clipPath: exitMask }
+      ], options),
+      title.animate([
+        { transform: `translateY(${direction * 20}%)`, opacity: 0, clipPath: entranceMask },
+        { transform: `translateY(${direction * 20}%)`, opacity: 0, clipPath: entranceMask, offset: 0.55 },
+        { transform: 'translateY(0)', opacity: 1, clipPath: 'inset(0 0 0 0)' }
+      ], options)
+    ];
+    transition = incoming;
+    const finish = () => {
+      if (transition !== incoming) return;
+      outgoing.cancel();
+      layerAnimations.forEach((animation) => animation.cancel());
+      titleAnimations.forEach((animation) => animation.cancel());
+      if (alignment) alignment.cancel();
+      snapshotViewport.remove();
+      layerSnapshots.forEach((layer) => layer.remove());
+      oldTitle.remove();
+      stage.classList.remove('is-transitioning');
+      mediaPanel.inert = false;
+      transition = null;
+      const next = pendingNavigation.shift();
+      if (next) showSlide(next.direction, next.announceChange);
+    };
+    incoming.onfinish = finish;
+    incoming.oncancel = finish;
+  }
+
+  function getYouTubeId(url) {
+    const youtubeHosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com'];
+    if (youtubeHosts.includes(url.hostname)) {
+      if (url.pathname === '/watch') return url.searchParams.get('v') || '';
+      return /^\/(?:shorts|embed|live)\/([a-zA-Z0-9_-]{11})$/.exec(url.pathname)?.[1] || '';
+    }
+    if (url.hostname === 'youtu.be') return /^\/([a-zA-Z0-9_-]{11})$/.exec(url.pathname)?.[1] || '';
+    return '';
+  }
+
+  function registeredVideo(video, index) {
+    if (!video || typeof video.title !== 'string' || typeof video.url !== 'string') {
+      throw new Error('A lista contém um vídeo inválido.');
+    }
+
+    const uploaded = /^\/video-files\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(mp4|webm|mov)$/.exec(video.url);
+    const publicSnapshot = Boolean(document.querySelector('meta[name="uca-public-data"]'));
+    const url = uploaded
+      ? new URL(video.url, publicSnapshot ? window.location.href : window.UcaAdminAuth.apiUrl('/'))
+      : new URL(video.url);
+    if (!uploaded && (url.protocol !== 'https:' || url.username || url.password)) {
+      throw new Error('O link de um vídeo é inválido.');
+    }
+
+    const youtubeId = getYouTubeId(url);
+    const youtube = Boolean(youtubeId);
+    if (!youtube && !uploaded && !/\.mp4$/i.test(url.pathname)) {
+      throw new Error('O link de um vídeo é inválido.');
+    }
+
+    return {
+      id: `registered-${video.id || `${index}-${url.href}`}`,
+      title: video.title,
+      description: typeof video.description === 'string' ? video.description : '',
+      category: youtube ? 'YouTube' : 'Comunidade',
+      tone: 'community',
+      duration: null,
+      src: url.href,
+      poster: youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : '',
+      type: uploaded
+        ? { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[uploaded[1]]
+        : 'video/mp4',
+      kind: youtube ? 'youtube' : 'registered'
+    };
+  }
+
+  updateNavigation();
+  updateSlide(0, false);
+  previousButton.addEventListener('click', () => showSlide(-1));
+  nextButton.addEventListener('click', () => showSlide(1));
+
+  mainPlayer.addEventListener('loadeddata', () => setStatus(mediaStatus, ''));
+  playButton.addEventListener('click', () => {
+    mainPlayer.play().catch((error) => {
+      console.error('Não foi possível reproduzir o vídeo.', error);
+      setStatus(mediaStatus, 'Não foi possível reproduzir este vídeo. Tente novamente.');
+    });
+  });
+  mainPlayer.addEventListener('playing', () => {
+    if (document.activeElement === playButton) mainPlayer.focus({ preventScroll: true });
+    playButton.hidden = true;
+  });
+  mainPlayer.addEventListener('pause', () => {
+    if (!mainPlayer.hidden) playButton.hidden = false;
+  });
   mainPlayer.addEventListener('error', () => {
-    setStatus(mainStatus, 'Não foi possível carregar o vídeo principal. Verifique se o arquivo está disponível e tente novamente.');
+    if (!mainPlayer.hidden) {
+      setStatus(mediaStatus, 'Não foi possível carregar este vídeo. Tente outro conteúdo ou recarregue a página.');
+    }
+  });
+  externalPoster.addEventListener('error', () => {
+    if (!externalMedia.hidden) {
+      externalPoster.hidden = true;
+      externalFallback.hidden = false;
+    }
+  });
+  externalPoster.addEventListener('load', () => {
+    if (!externalMedia.hidden) {
+      externalPoster.hidden = false;
+      externalFallback.hidden = true;
+    }
   });
 
-  mainPlayer.addEventListener('playing', () => setStatus(mainStatus, ''));
-
-  section.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element)) return;
-    const button = event.target.closest('.juntos-podemos-videos__open');
-    if (!button) return;
-
-    if (button.dataset.registeredVideo) {
-      const request = ++playbackRequest;
-      mainPlayer.pause();
-      mainPlayer.muted = false;
-      mainSource.src = button.dataset.registeredVideo;
-      mainSource.type = button.dataset.videoType;
-      mainTitle.textContent = button.dataset.videoTitle;
-      mainPlayer.setAttribute('aria-label', button.dataset.videoTitle);
-      mainPlayer.load();
-      setStatus(mainStatus, 'Iniciando vídeo...');
-      mainPlayer.play().catch(() => {
-        if (request === playbackRequest) {
-          setStatus(mainStatus, 'Não foi possível iniciar o vídeo. Use o controle reproduzir para tentar novamente.');
-        }
+  stage.addEventListener('pointermove', (event) => {
+    if (reducedMotion.matches || event.pointerType !== 'mouse') return;
+    const bounds = stage.getBoundingClientRect();
+    pointerPosition = {
+      x: (event.clientX - bounds.left) / bounds.width - 0.5,
+      y: (event.clientY - bounds.top) / bounds.height - 0.5
+    };
+    if (pointerFrame) return;
+    pointerFrame = window.requestAnimationFrame(() => {
+      stage.querySelectorAll('[data-layer]').forEach((layer) => {
+        const depth = Number(layer.dataset.depth) || 0;
+        layer.style.setProperty('--pointer-x', `${pointerPosition.x * depth * 14}px`);
+        layer.style.setProperty('--pointer-y', `${pointerPosition.y * depth * 14}px`);
       });
-      return;
-    }
-
-    const selectedPreview = button.querySelector('[data-video-preview]');
-    const selectedSource = selectedPreview?.querySelector('source');
-    const selectedTitle = button.dataset.videoTitle;
-    const selectedCardTitle = button.closest('.juntos-podemos-videos__card')?.querySelector('h3');
-    const selectedFallback = button.querySelector('.juntos-podemos-videos__thumbnail-fallback');
-    if (!selectedPreview || !selectedSource || !selectedSource.src || !selectedTitle || !selectedCardTitle || !selectedFallback) {
-      setStatus(mainStatus, 'Não foi possível trocar o vídeo porque faltam informações do arquivo.');
-      return;
-    }
-
-    const previousSource = mainSource.src;
-    const previousType = mainSource.type;
-    const previousTitle = mainTitle.textContent.trim();
-    const selectedVideoUrl = selectedSource.src;
-    const request = ++playbackRequest;
-
-    mainPlayer.pause();
-    mainPlayer.muted = false;
-    mainSource.src = selectedVideoUrl;
-    mainSource.type = selectedSource.type;
-    mainTitle.textContent = selectedTitle;
-    mainPlayer.setAttribute('aria-label', selectedTitle);
-    mainPlayer.load();
-
-    selectedSource.src = previousSource;
-    selectedSource.type = previousType;
-    selectedPreview.classList.remove('is-preview-ready');
-    selectedPreview.addEventListener('loadeddata', () => button.classList.add('is-preview-ready'), { once: true });
-    selectedFallback.textContent = previousTitle;
-    selectedPreview.load();
-
-    button.dataset.videoTitle = previousTitle;
-    button.setAttribute('aria-label', `Reproduzir vídeo: ${previousTitle}`);
-    selectedCardTitle.textContent = previousTitle;
-    setStatus(mainStatus, 'Iniciando vídeo...');
-
-    mainPlayer.play().catch((error) => {
-      if (request !== playbackRequest) return;
-      const message = error.name === 'NotAllowedError'
-        ? 'A reprodução automática com áudio foi bloqueada. Use o controle reproduzir para iniciar o vídeo.'
-        : 'Não foi possível iniciar a reprodução automaticamente. Use o controle reproduzir para tentar novamente.';
-      setStatus(mainStatus, message);
+      pointerFrame = 0;
     });
   });
 
-  const previews = section.querySelectorAll('[data-video-preview]');
-  const loadPreview = (preview) => {
-    const button = preview.closest('.juntos-podemos-videos__open');
-    if (!button || preview.dataset.previewLoaded) return;
+  stage.addEventListener('pointerleave', () => {
+    if (pointerFrame) window.cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    stage.querySelectorAll('[data-layer]').forEach((layer) => {
+      layer.style.setProperty('--pointer-x', '0px');
+      layer.style.setProperty('--pointer-y', '0px');
+    });
+  });
 
-    preview.dataset.previewLoaded = 'true';
-    preview.addEventListener('loadeddata', () => button.classList.add('is-preview-ready'), { once: true });
-    preview.preload = 'metadata';
-    preview.load();
-  };
+  function addSwipeNavigation(element) {
+    element.addEventListener('touchstart', (event) => {
+      if (event.target.closest('button, a, video')) return;
+      const touch = event.changedTouches[0];
+      if (touch) touchStart = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
 
-  if ('IntersectionObserver' in window) {
-    const previewObserver = new IntersectionObserver((entries, observer) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        observer.unobserve(entry.target);
-        loadPreview(entry.target);
-      });
-    }, { rootMargin: '160px' });
+    element.addEventListener('touchmove', (event) => {
+      if (!touchStart) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const deltaX = touch.clientX - touchStart.x;
+      const deltaY = touch.clientY - touchStart.y;
+      if (Math.abs(deltaX) > 12 && Math.abs(deltaX) > Math.abs(deltaY)) event.preventDefault();
+    }, { passive: false });
 
-    previews.forEach((preview) => previewObserver.observe(preview));
-  } else {
-    previews.forEach(loadPreview);
+    element.addEventListener('touchend', (event) => {
+      if (!touchStart) return;
+      const touch = event.changedTouches[0];
+      const start = touchStart;
+      touchStart = null;
+      if (!touch) return;
+      const deltaX = touch.clientX - start.x;
+      const deltaY = touch.clientY - start.y;
+      if (Math.abs(deltaX) > 52 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        showSlide(deltaX < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    element.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
   }
+
+  addSwipeNavigation(stage);
+  addSwipeNavigation(story);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && transition) transition.finish();
+  });
+  reducedMotion.addEventListener('change', (event) => {
+    if (event.matches && transition) transition.finish();
+  });
 
   let galleryRequest = 0;
   async function loadRegisteredVideos() {
@@ -1292,68 +1625,21 @@ function initJuntosPodemosVideos() {
         headers: { Accept: 'application/json' }, cache: 'no-store'
       });
       if (!response.ok) throw new Error(`A API respondeu com o status ${response.status}.`);
-      const videos = await response.json();
-      if (!Array.isArray(videos)) throw new Error('A lista de vídeos recebida é inválida.');
+      const registered = await response.json();
+      if (!Array.isArray(registered)) throw new Error('A lista de vídeos recebida é inválida.');
       if (request !== galleryRequest) return;
-      const cards = videos.map((video) => {
-        if (!video || typeof video.title !== 'string' || typeof video.url !== 'string') {
-          throw new Error('A lista contém um vídeo inválido.');
-        }
-        const uploaded = /^\/video-files\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(mp4|webm|mov)$/.exec(video.url);
-        const publicSnapshot = Boolean(document.querySelector('meta[name="uca-public-data"]'));
-        const url = uploaded
-          ? new URL(video.url, publicSnapshot ? window.location.href : window.UcaAdminAuth.apiUrl('/'))
-          : new URL(video.url);
-        if (!uploaded && (url.protocol !== 'https:' || url.username || url.password)) throw new Error('O link de um vídeo é inválido.');
-        const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)
-          && (url.pathname === '/watch' && /^[a-zA-Z0-9_-]{11}$/.test(url.searchParams.get('v') || '')
-            || /^\/(?:shorts|embed|live)\/[a-zA-Z0-9_-]{11}$/.test(url.pathname))
-          || url.hostname === 'youtu.be' && /^\/[a-zA-Z0-9_-]{11}$/.test(url.pathname);
-        if (!youtube && !uploaded && !/\.mp4$/i.test(url.pathname)) throw new Error('O link de um vídeo é inválido.');
-        const card = document.createElement('article');
-        card.className = 'juntos-podemos-videos__card';
-        card.dataset.registeredVideoCard = '';
-        const control = document.createElement(youtube ? 'a' : 'button');
-        control.className = 'juntos-podemos-videos__open';
-        if (youtube) {
-          control.href = url.href;
-          control.target = '_blank';
-          control.rel = 'noopener noreferrer';
-          control.setAttribute('aria-label', `Abrir vídeo no YouTube: ${video.title}`);
-          // YouTube links navigate rather than entering the local MP4 player.
-          control.classList.remove('juntos-podemos-videos__open');
-          control.classList.add('juntos-podemos-videos__registered-link');
-        } else {
-          control.type = 'button';
-          control.dataset.registeredVideo = url.href;
-          control.dataset.videoType = uploaded
-            ? { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[uploaded[1]]
-            : 'video/mp4';
-          control.dataset.videoTitle = video.title;
-          control.setAttribute('aria-label', `Reproduzir vídeo: ${video.title}`);
-        }
-        const thumbnail = document.createElement('span');
-        thumbnail.className = 'juntos-podemos-videos__thumbnail';
-        const label = document.createElement('span');
-        label.className = 'juntos-podemos-videos__thumbnail-fallback';
-        label.textContent = youtube ? 'Abrir no YouTube' : video.title;
-        const play = document.createElement('span');
-        play.className = 'juntos-podemos-videos__play';
-        play.setAttribute('aria-hidden', 'true');
-        thumbnail.append(label, play);
-        control.append(thumbnail);
-        const title = document.createElement('h3');
-        title.textContent = video.title;
-        card.append(control, title);
-        if (typeof video.description === 'string' && video.description) {
-          const description = document.createElement('p');
-          description.textContent = video.description;
-          card.append(description);
-        }
-        return card;
-      });
-      gallery.querySelectorAll('[data-registered-video-card]').forEach((card) => card.remove());
-      gallery.prepend(...cards);
+      const currentVideo = videos[activeIndex];
+      const currentId = currentVideo?.id;
+      videos = [...localVideos, ...registered.map(registeredVideo)];
+      const selectedIndex = videos.findIndex((video) => video.id === currentId);
+      activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
+      updateNavigation();
+      const selected = videos[activeIndex];
+      if (selectedIndex < 0 || selected.src !== currentVideo.src ||
+          selected.title !== currentVideo.title || selected.description !== currentVideo.description) {
+        updateSlide(activeIndex, false);
+      }
+      else updateLayers();
       setStatus(registeredStatus, '');
     } catch (error) {
       if (request !== galleryRequest) return;

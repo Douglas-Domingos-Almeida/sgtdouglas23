@@ -8,7 +8,7 @@ import { collectUploadedVideos, createPublicSnapshot } from './scripts/public-sn
 const require = createRequire(import.meta.url);
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const scripts = ['text-utils.js', 'main.js', 'news.js', 'admin-auth.js', 'competitions.js'];
+const scripts = ['text-utils.js', 'video-slider-data.js', 'main.js', 'news.js', 'admin-auth.js', 'competitions.js'];
 
 export default defineConfig(({ mode }) => {
   const snapshot = mode === 'public-snapshot';
@@ -53,7 +53,12 @@ export default defineConfig(({ mode }) => {
             else if (entry.isFile()) emitFile(child);
           }
         };
-        for (const directory of ['Videos', path.join('imagens', 'Icones'), path.join('imagens', 'noticias')]) {
+        for (const directory of [
+          'Videos',
+          path.join('imagens', 'Icones'),
+          path.join('imagens', 'noticias'),
+          path.join('examples', 'assets', 'editorial-video')
+        ]) {
           copyDirectory(directory);
         }
         if (snapshot) {
