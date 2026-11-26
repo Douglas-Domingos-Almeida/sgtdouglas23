@@ -56,6 +56,8 @@
   const passwordChangeForm = document.getElementById('adminPasswordChangeForm');
   const accountStatus = document.getElementById('adminAuthAccountStatus');
   const toggle = document.querySelector('[data-admin-auth-toggle]');
+  const accountMenuToggle = document.querySelector('[data-account-menu-toggle]');
+  const accountMenu = document.getElementById('account-registration-submenu');
   const userManagement = document.querySelector('[data-user-management]');
   const userForm = document.getElementById('adminUserCreateForm');
   const userList = document.getElementById('adminUserList');
@@ -211,15 +213,22 @@
   }
 
   function updateInterface() {
+    if (accountMenuToggle) {
+      accountMenuToggle.hidden = !session.authenticated;
+      if (!session.authenticated) {
+        accountMenuToggle.setAttribute('aria-expanded', 'false');
+        if (accountMenu) accountMenu.hidden = true;
+      }
+    }
     if (toggle) {
       const label = toggle.querySelector('[data-auth-toggle-label]');
       if (label) {
-        label.textContent = session.authenticated ? 'Minha conta' : 'Acesso UCA';
+        label.textContent = session.authenticated ? 'Cadastrar' : 'Acesso UCA';
       } else {
-        toggle.textContent = session.authenticated ? 'Minha conta' : 'Acesso UCA';
+        toggle.textContent = session.authenticated ? 'Cadastrar' : 'Acesso UCA';
       }
       toggle.setAttribute('aria-label', session.authenticated
-        ? 'Abrir opções da conta'
+        ? 'Cadastrar: abrir opções da conta'
         : 'Acesso UCA para membros');
     }
     if (userManagement) userManagement.hidden = true;
@@ -476,9 +485,11 @@
       };
       setProgress(0);
       const startedAt = window.performance.now();
+      // Reserva o tempo da conclusão visual dentro dos 12 segundos.
+      const progressDuration = reducedMotion.matches ? 11750 : 11000;
       const progressReady = new Promise((resolve) => {
         const progressTimer = window.setInterval(() => {
-          setProgress(Math.min(95, (window.performance.now() - startedAt) * 95 / 25000));
+          setProgress(Math.min(95, (window.performance.now() - startedAt) * 95 / progressDuration));
           if (progress === 95) stopLoginProgress();
         }, 50);
         stopLoginProgress = () => {

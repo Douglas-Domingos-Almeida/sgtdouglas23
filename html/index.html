@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../css/style-modern.css?v=20261124-auth-responsive">
+  <link rel="stylesheet" href="../css/style-modern.css?v=20261126-competition-carousel-vertical-arrows">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -16,15 +16,15 @@
     </div>
 
     <div class="site-header__actions">
-      <button class="site-header__menu-toggle" type="button" aria-label="Abrir menu" aria-controls="main-navigation" aria-expanded="false">
-        <span aria-hidden="true">☰</span>
+      <button class="site-header__menu-toggle" type="button" aria-label="Expandir menu" aria-controls="main-navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
 
       <nav class="site-header__navigation" id="main-navigation" aria-label="Navegação principal">
         <div class="site-header__submenu">
-          <a href="#resultado-ranking" class="site-header__link">
+          <a href="#resultado-ranking" class="site-header__link" title="Resultados">
             <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h17M6 17v-5h3v5m3 0V7h3v10m3 0V3h3v14" fill="currentColor"/></svg>
-            Resultados
+            <span class="site-header__link-label">Resultados</span>
           </a>
           <button class="site-header__submenu-toggle" type="button" aria-label="Outras opções de resultados" aria-haspopup="true" aria-expanded="false" aria-controls="results-submenu">
             <span class="site-header__submenu-chevron" aria-hidden="true">&#9662;</span>
@@ -34,45 +34,36 @@
             <a class="site-header__submenu-link" href="#resultado-complemento">Complemento</a>
           </div>
         </div>
-        <div class="site-header__submenu">
-          <a href="#cadastro" class="site-header__link" data-route="cadastro" aria-controls="register-submenu" aria-expanded="false">
-            <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v4m0 4h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Cadastro
-          </a>
-          <button class="site-header__submenu-toggle" type="button" data-registration-access aria-label="Outras opções de cadastro" aria-haspopup="true" aria-expanded="false" aria-controls="register-submenu">
-            <span class="site-header__submenu-chevron" aria-hidden="true">&#9662;</span>
-          </button>
-          <div class="site-header__submenu-panel" id="register-submenu" hidden>
-            <a class="site-header__submenu-link" href="#cadastro-noticia" data-route="cadastro-noticia">Notícia</a>
-            <a class="site-header__submenu-link" href="#cadastro-competicao" data-route="cadastro-competicao">Competição</a>
-            <a class="site-header__submenu-link" href="#cadastro-depoimento" data-route="cadastro-depoimento">Depoimento</a>
-            <a class="site-header__submenu-link" href="#cadastro-video" data-route="cadastro-video">Vídeos</a>
-          </div>
-        </div>
-        <a href="#quem-somos" class="site-header__link">
+        <a href="#quem-somos" class="site-header__link" title="Sobre Nós">
           <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20m6-9a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7-6.5a3.5 3.5 0 0 1 0 6.8m1 3.7a3.5 3.5 0 0 1 2 3.2V20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          Sobre Nós
+          <span class="site-header__link-label">Sobre Nós</span>
         </a>
-        <a href="#proximos-eventos" class="site-header__link">
+        <a href="#proximos-eventos" class="site-header__link" title="Calendário">
           <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 3v4m8-4v4M4 9.5h16M7 13h3m-3 4h3m4-4h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          Calendário
+          <span class="site-header__link-label">Calendário</span>
         </a>
-        <button class="site-header__link admin-auth__toggle" type="button" data-admin-auth-toggle>
-          <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3m-11 0h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm5 4v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span data-auth-toggle-label>Acesso UCA</span>
-        </button>
       </nav>
 
-      <button class="site-header__search-toggle" type="button" aria-label="Pesquisar" aria-expanded="false" aria-controls="site-search">
+      <button class="site-header__search-toggle" type="button" aria-label="Pesquisar" title="Pesquisar" aria-expanded="false" aria-controls="site-search">
         <svg class="site-header__search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
           <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
           <path d="M15.5 15.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
         </svg>
+        <span class="site-header__link-label">Pesquisar</span>
       </button>
-      <a class="button--header button site-header__join" href="#cadastro" data-route="cadastro">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11a3 3 0 1 0-2.8-4M8 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 8v-1.5A4.5 4.5 0 0 1 6.5 14h3A4.5 4.5 0 0 1 14 18.5V20m2-6a4.5 4.5 0 0 1 6 4.2V20" fill="currentColor"/><path d="m18 8 3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Junte-se a Nós</span>
-      </a>
+      <div class="site-header__account">
+        <button class="button--header button site-header__join admin-auth__toggle" type="button" data-admin-auth-toggle>
+          <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3m-11 0h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm5 4v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span data-auth-toggle-label>Acesso UCA</span>
+        </button>
+        <button class="site-header__account-menu-toggle" type="button" data-account-menu-toggle aria-label="Opções de cadastro" aria-haspopup="true" aria-expanded="false" aria-controls="account-registration-submenu" hidden><span class="site-header__submenu-chevron" aria-hidden="true">&#9662;</span></button>
+        <div class="site-header__submenu-panel" id="account-registration-submenu" hidden>
+          <a class="site-header__submenu-link" href="#cadastro-noticia" data-route="cadastro-noticia">Notícia</a>
+          <a class="site-header__submenu-link" href="#cadastro-competicao" data-route="cadastro-competicao">Competição</a>
+          <a class="site-header__submenu-link" href="#cadastro-depoimento" data-route="cadastro-depoimento">Depoimento</a>
+          <a class="site-header__submenu-link" href="#cadastro-video" data-route="cadastro-video">Vídeos</a>
+        </div>
+      </div>
     </div>
     <form class="site-search" id="site-search" role="search" aria-label="Pesquisar no site" hidden>
       <input class="site-search__input" id="site-search-input" name="q" type="search" placeholder="Pesquisar no site..." aria-label="Pesquisar no site" autocomplete="off">
@@ -170,11 +161,11 @@
     </dialog>
 
     <script src="../js/text-utils.js?v=20261021-dry-refactor"></script>
-    <script src="../js/main.js?v=20261123-video-upload"></script>
+    <script src="../js/main.js?v=20261126-sidebar"></script>
     <script src="../js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="../js/news.js?v=20261024-news-badges" defer></script>
-    <script type="module" src="../js/admin-auth.js?v=20261124-striped-progress-wait-25s"></script>
-    <script type="module" src="../js/competitions.js?v=20261026-competitions-v3"></script>
+    <script type="module" src="../js/admin-auth.js?v=20261126-12s-loading"></script>
+    <script type="module" src="../js/competitions.js?v=20261126-competition-carousel-auto"></script>
 
   <main class="restricted-access page__view page__view--hidden page" data-view="acesso-restrito" aria-labelledby="restrictedAccessTitle" aria-hidden="true" inert>
     <h1 id="restrictedAccessTitle" tabindex="-1">Acesso restrito!</h1>
@@ -403,6 +394,17 @@
       <section class="competition-management" aria-labelledby="competition-management-title">
         <h2 id="competition-management-title">Competições cadastradas</h2>
         <p class="competition-management__status" id="competitionManagementStatus" role="status" aria-live="polite">Carregando competições...</p>
+        <div class="competition-management__filters" role="group" aria-label="Filtrar competições por categoria" aria-describedby="competitionFilterHelp">
+          <button class="competition-management__filter" type="button" data-competition-filter="Nacional" aria-pressed="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 17l7-3 3-7 6 3 5-6 7 3 5-2 4 5 7 2 5 7 4 2-2 8-5 5-3 7-6 2-3 6-5 2-3 8-5-3-1-8-5-5-5-3-3-7-6-4-3-6 2-4z"/></svg>
+            <span>Competições Nacionais</span>
+          </button>
+          <button class="competition-management__filter" type="button" data-competition-filter="Internacional" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 2.5 4.5 5.5 4.5 9S15 18.5 12 21M12 3C9 5.5 7.5 8.5 7.5 12S9 18.5 12 21M5 7h14M5 17h14"/></svg>
+            <span>Competições Internacionais</span>
+          </button>
+        </div>
+        <p class="competition-management__filter-help" id="competitionFilterHelp">Selecione novamente o filtro ativo para mostrar todas as competições.</p>
         <div class="competition-management__list" id="competitionManagementList"></div>
       </section>
     </div>
@@ -617,11 +619,13 @@
             <span class="news-carousel__chevron news-carousel__chevron--left" aria-hidden="true"></span>
           </button>
           <div class="news-carousel__viewport">
-            <div class="news-carousel__track competition-carousel__track" data-competition-track="Nacional" aria-live="polite"></div>
+            <div class="news-carousel__track competition-carousel__track" data-competition-track="Nacional"></div>
+            <div class="competition-carousel__details" aria-live="polite" aria-atomic="true"></div>
           </div>
           <button class="news-carousel__button news-carousel__button--next" type="button" aria-label="Ver próximas competições nacionais" disabled hidden>
             <span class="news-carousel__chevron news-carousel__chevron--right" aria-hidden="true"></span>
           </button>
+          <button class="competition-carousel__pause" type="button" hidden>Pausar movimento</button>
         </div>
         <p class="competition-category__empty" data-competition-empty="Nacional" hidden>Nenhuma competição nacional cadastrada.</p>
       </section>
@@ -633,11 +637,13 @@
             <span class="news-carousel__chevron news-carousel__chevron--left" aria-hidden="true"></span>
           </button>
           <div class="news-carousel__viewport">
-            <div class="news-carousel__track competition-carousel__track" data-competition-track="Internacional" aria-live="polite"></div>
+            <div class="news-carousel__track competition-carousel__track" data-competition-track="Internacional"></div>
+            <div class="competition-carousel__details" aria-live="polite" aria-atomic="true"></div>
           </div>
           <button class="news-carousel__button news-carousel__button--next" type="button" aria-label="Ver próximas competições internacionais" disabled hidden>
             <span class="news-carousel__chevron news-carousel__chevron--right" aria-hidden="true"></span>
           </button>
+          <button class="competition-carousel__pause" type="button" hidden>Pausar movimento</button>
         </div>
         <p class="competition-category__empty" data-competition-empty="Internacional" hidden>Nenhuma competição internacional cadastrada.</p>
       </section>

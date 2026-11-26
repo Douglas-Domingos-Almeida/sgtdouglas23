@@ -18,9 +18,8 @@ export default defineConfig(({ mode }) => {
         deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/Associados_ABRAM_SC.ods']
       },
       watch: {
-        // Planilhas e arquivos temporários do Office/LibreOffice ficam bloqueados
-        // enquanto abertos e derrubam o watcher no Windows (EBUSY).
-        ignored: ['**/*.ods', '**/*.xlsx', '**/*.docx', '**/~$*', '**/.~lock.*']
+        // Arquivos abertos por editores podem ficar bloqueados e derrubar o watcher no Windows (EBUSY).
+        ignored: ['**/*.ods', '**/*.xlsx', '**/*.docx', '**/*.mp4', '**/~$*', '**/.~lock.*']
       }
     },
     plugins: [{

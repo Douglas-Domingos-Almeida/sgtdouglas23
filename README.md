@@ -117,6 +117,9 @@ Após importar a planilha, inicie frontend e API juntos:
 npm run dev
 ```
 
+O Vite não monitora arquivos MP4, pois editores podem bloqueá-los no Windows.
+Após alterar um vídeo, recarregue a página manualmente.
+
 Em **Acesso UCA**, informe `D. NASC` e `BRA` exatamente como estão na planilha. Apenas o
 registro cujo BRA é `ADMBRA 0460` recebe o perfil de administrador; os demais são membros.
 Após cada acesso válido, a tela gira e apresenta outra tela de acesso idêntica,
@@ -203,6 +206,10 @@ Em **Cadastrar Competição**, a data prevista aceita um intervalo de data inici
 
 A área **Imagem da Competição**, incluindo **Selecionar imagem**, usa o seletor nativo de arquivos do navegador e também aceita arrastar e soltar. Selecione um JPG ou PNG de até 2 MB; a prévia confirma a seleção, e a imagem só é gravada ao salvar a competição. Após atualizar o site, use `Ctrl+F5` se o navegador ainda exibir a versão anterior.
 
+Em **Próximas Competições**, as categorias têm carrosséis independentes, com transições circulares automáticas de três segundos e navegação manual por setas, teclado ou toque. A pilha distribui até quatro imagens reais acima e abaixo da selecionada; com menos competições, não cria imagens adicionais. O controle de pausa permite interromper ou retomar a rotação, que também para fora da tela ou quando a aba está oculta. Com movimento reduzido ativado, a rotação inicia pausada.
+
+Na lista de **Competições cadastradas**, os botões filtram por categoria. Para voltar a ver todas as competições, selecione novamente o filtro ativo.
+
 Não abra o HTML diretamente por `file://`: o Chrome bloqueia os módulos JavaScript nessa origem, impedindo tanto a prévia quanto o tratamento de arrastar e soltar. Use `npm run dev` e acesse `http://127.0.0.1:5173` nos dois navegadores; mantenha o terminal aberto. O seletor nativo pode abrir mesmo quando os módulos estão bloqueados, mas isso não significa que a imagem foi processada.
 
 ## Testes e build
@@ -217,5 +224,6 @@ autenticação por associados. Os testes focados da integração podem ser execu
 
 ```powershell
 node --test BackEnd\test\associados-auth.test.js
+node --test scripts\competition-carousel.test.js
 python BackEnd\test\read-associados-ods.test.py
 ```

@@ -54,6 +54,8 @@ function initTestimonialActions() {
   let activeCard = null;
   let activeAction = '';
   let apiReady = false;
+  let fallbackCard = null;
+  let fallbackVisible = false;
 
   function searchableText(testimonial) {
     return [
@@ -72,11 +74,13 @@ function initTestimonialActions() {
     let visibleCount = 0;
 
     grid.querySelectorAll('.testimonial-card').forEach((card) => {
+      const isFallback = fallbackVisible && card === fallbackCard && !card.dataset.testimonialId;
       const content = window.UCAUtils.normalizeText(card.dataset.searchText);
       const matches = Boolean(card.dataset.testimonialId)
-        && (terms.length === 0 || terms.every((term) => content.includes(term)));
-      card.hidden = !matches;
-      if (matches) visibleCount += 1;
+        || isFallback;
+      const matchesQuery = matches && (terms.length === 0 || terms.every((term) => content.includes(term)));
+      card.hidden = !matchesQuery;
+      if (matchesQuery) visibleCount += 1;
     });
 
     searchClear.disabled = !searchInput.value.trim();
@@ -160,7 +164,10 @@ function initTestimonialActions() {
     card.dataset.publicationDate = testimonial.publicationDate;
     testimonialsById.set(String(testimonial.id), testimonial);
     testimonialImagesById.set(String(testimonial.id), card.querySelector('.testimonial-card__portrait').src);
-    card.querySelector('.testimonial-card__view').href = `#depoimento/${encodeURIComponent(testimonial.id)}`;
+    card.classList.remove('testimonial-card--placeholder');
+    const viewLink = card.querySelector('.testimonial-card__view');
+    viewLink.href = `#depoimento/${encodeURIComponent(testimonial.id)}`;
+    viewLink.hidden = false;
     card.querySelector('.testimonial-card__name span').textContent = testimonial.subject;
     card.querySelector('.testimonial-card__author').textContent = testimonial.source;
     card.querySelector('.testimonial-card__date').textContent =
@@ -374,6 +381,18 @@ function initTestimonialActions() {
     .catch((error) => {
       status.textContent = `Não foi possível carregar os depoimentos. Inicie o backend e recarregue a página. ${error.message}`;
       registrationStatus.textContent = 'O backend não está conectado. As alterações não poderão ser salvas.';
+      fallbackCard = grid.querySelector('.testimonial-card:not([data-testimonial-id])');
+      if (fallbackCard) {
+        fallbackVisible = true;
+        fallbackCard.classList.add('testimonial-card--placeholder');
+        fallbackCard.dataset.searchText = [
+          fallbackCard.querySelector('.testimonial-card__name span').textContent,
+          fallbackCard.querySelector('.testimonial-card__author').textContent,
+          fallbackCard.querySelector('.testimonial-card__quote p').textContent
+        ].join(' ');
+        fallbackCard.querySelector('.testimonial-card__view').hidden = true;
+        applyTestimonialSearch();
+      }
     });
 }
 
@@ -1798,19 +1817,44 @@ document.addEventListener('DOMContentLoaded', () => {
   const menuToggle = document.querySelector('.site-header__menu-toggle');
   const mainNavigation = document.querySelector('.site-header__navigation');
   const submenus = document.querySelectorAll('.site-header__submenu');
-  const registrationMenuLink = document.querySelector('.site-header__submenu [data-route="cadastro"]');
-  const registrationSubmenu = registrationMenuLink?.closest('.site-header__submenu');
+  const accountMenuToggle = document.querySelector('[data-account-menu-toggle]');
+  const accountMenu = document.getElementById('account-registration-submenu');
+  const accountContainer = accountMenuToggle?.closest('.site-header__account');
   const athleteSearchForm = document.querySelector('.athlete-profile__form');
 
+  const closeAccountMenu = () => {
+    if (!accountMenuToggle || !accountMenu) return;
+    accountMenuToggle.setAttribute('aria-expanded', 'false');
+    accountMenu.hidden = true;
+  };
+
+  if (accountMenuToggle && accountMenu && accountContainer) {
+    accountMenuToggle.addEventListener('click', () => {
+      if (!window.UcaAdminAuth?.isAuthenticated()) return;
+      const open = accountMenuToggle.getAttribute('aria-expanded') !== 'true';
+      setSubmenuOpen(false);
+      accountMenuToggle.setAttribute('aria-expanded', String(open));
+      accountMenu.hidden = !open;
+    });
+    accountMenu.addEventListener('click', closeAccountMenu);
+    accountContainer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !accountMenu.hidden) {
+        closeAccountMenu();
+        accountMenuToggle.focus();
+      }
+    });
+    window.addEventListener('uca-admin-auth-change', () => {
+      if (!window.UcaAdminAuth?.isAuthenticated()) closeAccountMenu();
+    });
+  }
+
   const setSubmenuOpen = (isOpen, target = null) => {
+    if (isOpen) closeAccountMenu();
     submenus.forEach((submenu) => {
       const open = isOpen && submenu === target;
       submenu.classList.toggle('site-header__submenu--open', open);
       submenu.querySelector('.site-header__submenu-toggle').setAttribute('aria-expanded', String(open));
       submenu.querySelector('.site-header__submenu-panel').hidden = !open;
-      if (submenu === registrationSubmenu) {
-        registrationMenuLink.setAttribute('aria-expanded', String(open));
-      }
     });
   };
 
@@ -1825,27 +1869,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     submenuPanel.addEventListener('click', () => {
       setSubmenuOpen(false);
-      if (window.closeMainNavigation) window.closeMainNavigation();
     });
   });
 
   document.addEventListener('click', (event) => {
     if (![...submenus].some((submenu) => submenu.contains(event.target))) setSubmenuOpen(false);
+    if (accountContainer && !accountContainer.contains(event.target)) closeAccountMenu();
   });
 
   document.querySelectorAll('.site-header__link').forEach((link) => {
     link.addEventListener('click', () => {
       link.classList.add('site-header__link--clicked');
-      if (link instanceof HTMLAnchorElement && link !== registrationMenuLink && window.closeMainNavigation) {
-        window.closeMainNavigation();
-      }
     });
     link.addEventListener('mouseleave', () => link.classList.remove('site-header__link--clicked'));
   });
 
   document.querySelector('.site-header--home')?.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#"]');
-    if (!link || link === registrationMenuLink) return;
+    if (!link) return;
     if (/^#(?:resultado-(?:ranking|historico|complemento)|cadastro(?:-.+)?)$/.test(link.getAttribute('href'))) {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -1853,35 +1894,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (athleteSearchForm) initAthleteSearch(athleteSearchForm);
 
-  if (menuToggle && mainNavigation) {
+  const header = menuToggle?.closest('.site-header--home');
+  if (menuToggle && mainNavigation && header) {
     const closeMenu = (restoreFocus = false) => {
-      mainNavigation.classList.remove('site-header__navigation--open');
+      header.classList.remove('site-header--expanded');
       setSubmenuOpen(false);
+      closeAccountMenu();
       menuToggle.setAttribute('aria-expanded', 'false');
-      menuToggle.setAttribute('aria-label', 'Abrir menu');
+      menuToggle.setAttribute('aria-label', 'Expandir menu');
 
       if (restoreFocus) menuToggle.focus();
     };
 
     menuToggle.addEventListener('click', () => {
-      const isOpen = mainNavigation.classList.toggle('site-header__navigation--open');
-      menuToggle.setAttribute('aria-expanded', String(isOpen));
-      menuToggle.setAttribute('aria-label', isOpen ? 'Fechar menu' : 'Abrir menu');
-
-      if (isOpen) {
-        const firstLink = mainNavigation.querySelector('a');
-        if (firstLink) firstLink.focus();
-      } else {
-        menuToggle.focus();
+      const isOpen = !header.classList.contains('site-header--expanded');
+      if (!isOpen) {
+        closeMenu(true);
+        return;
       }
+      header.classList.add('site-header--expanded');
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+      menuToggle.setAttribute('aria-label', 'Recolher menu');
     });
 
     mainNavigation.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closeMenu(true);
+      if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') closeMenu(true);
     });
-
-    window.closeMainNavigation = closeMenu;
   }
+
+  const updateNavigationSelection = () => {
+    const hash = window.location.hash;
+    document.querySelectorAll('.site-header__navigation .site-header__link').forEach((link) => {
+      const href = link.getAttribute('href');
+      const selected = href === hash || (href === '#resultado-ranking' && /^#resultado-(ranking|historico|complemento)$/.test(hash));
+      link.classList.toggle('site-header__link--active', selected);
+      if (href === hash) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  };
+  window.addEventListener('hashchange', updateNavigationSelection);
+  updateNavigationSelection();
 
   const searchToggle = document.querySelector('.site-header__search-toggle');
   const siteSearch = document.querySelector('.site-search');
@@ -2509,16 +2561,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!route) return;
 
       event.preventDefault();
-      if (link === registrationMenuLink) {
-        setSubmenuOpen(true, registrationSubmenu);
-        return;
-      }
-
       const currentRoute = window.location.hash.replace('#', '').trim();
       window.location.hash = route;
       if (currentRoute === route) handleRoute();
 
-      if (window.closeMainNavigation) window.closeMainNavigation();
     });
   });
 

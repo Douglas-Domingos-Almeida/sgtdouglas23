@@ -5,8 +5,38 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../js/admin-auth.js', import.meta.url), 'utf8');
 
+test('menu principal mantém os cadastros somente em Minha conta', async () => {
+  for (const file of ['../index.html', '../html/index.html']) {
+    const html = await readFile(new URL(file, import.meta.url), 'utf8');
+    const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0];
+    assert.ok(header, `Cabeçalho ausente em ${file}`);
+    const navigation = header.match(/<nav\b[\s\S]*?<\/nav>/)?.[0];
+    const accountMenu = header.match(/<div class="site-header__submenu-panel" id="account-registration-submenu" hidden>([\s\S]*?)<\/div>/)?.[1];
+    assert.ok(navigation);
+    assert.ok(accountMenu);
+    assert.doesNotMatch(navigation, /data-route="cadastro(?:-[^"]+)?"/);
+    assert.doesNotMatch(navigation, /data-registration-access|id="register-submenu"/);
+    assert.deepEqual([...accountMenu.matchAll(/data-route="([^"]+)"/g)].map((match) => match[1]), [
+      'cadastro-noticia', 'cadastro-competicao', 'cadastro-depoimento', 'cadastro-video'
+    ]);
+  }
+});
+
 async function createAuth() {
   let response = { authenticated: false };
+  const toggleLabel = { textContent: '' };
+  const toggle = {
+    attributes: {},
+    querySelector: (selector) => selector === '[data-auth-toggle-label]' ? toggleLabel : null,
+    addEventListener() {},
+    setAttribute(name, value) { this.attributes[name] = value; }
+  };
+  const accountMenuToggle = {
+    hidden: true,
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; }
+  };
+  const accountMenu = { hidden: true };
   const dialog = {
     open: false,
     dataset: {},
@@ -21,8 +51,14 @@ async function createAuth() {
   vm.runInNewContext(source, {
     window,
     document: {
-      querySelector: () => null,
-      getElementById: (id) => id === 'adminAuthDialog' ? dialog : null
+      querySelector: (selector) => ({
+        '[data-account-menu-toggle]': accountMenuToggle,
+        '[data-admin-auth-toggle]': toggle
+      })[selector] || null,
+      getElementById: (id) => ({
+        adminAuthDialog: dialog,
+        'account-registration-submenu': accountMenu
+      })[id] || null
     },
     fetch: async () => {
       if (response instanceof Error) throw response;
@@ -36,9 +72,44 @@ async function createAuth() {
   return {
     auth: window.UcaAdminAuth,
     dialog,
+    toggle,
+    toggleLabel,
+    accountMenuToggle,
+    accountMenu,
     setResponse(value) { response = value; }
   };
 }
+
+test('rótulo da navegação muda com o estado da sessão', async () => {
+  const { auth, toggle, toggleLabel, setResponse } = await createAuth();
+  assert.equal(toggleLabel.textContent, 'Acesso UCA');
+
+  setResponse({ authenticated: true, role: 'member', username: 'test', csrfToken: 'test' });
+  assert.equal(await auth.requireRegistration(), true);
+  assert.equal(toggleLabel.textContent, 'Cadastrar');
+  assert.match(toggle.attributes['aria-label'], /^Cadastrar/);
+
+  setResponse({ authenticated: false });
+  assert.equal(await auth.requireRegistration(), false);
+  assert.equal(toggleLabel.textContent, 'Acesso UCA');
+});
+
+test('menu da conta acompanha a sessão e fecha ao perder autorização', async () => {
+  const { auth, accountMenuToggle, accountMenu, setResponse } = await createAuth();
+  assert.equal(accountMenuToggle.hidden, true);
+
+  setResponse({ authenticated: true, role: 'member', username: 'test', csrfToken: 'test' });
+  assert.equal(await auth.requireRegistration(), true);
+  assert.equal(accountMenuToggle.hidden, false);
+
+  accountMenu.hidden = false;
+  accountMenuToggle.setAttribute('aria-expanded', 'true');
+  setResponse({ authenticated: false });
+  assert.equal(await auth.requireRegistration(), false);
+  assert.equal(accountMenuToggle.hidden, true);
+  assert.equal(accountMenuToggle.attributes['aria-expanded'], 'false');
+  assert.equal(accountMenu.hidden, true);
+});
 
 test('cadastro valida a sessão sem abrir automaticamente a tela de acesso', async () => {
   const { auth, dialog, setResponse } = await createAuth();
@@ -65,7 +136,7 @@ test('cadastro bloqueia acesso quando a validação da sessão falha', async () 
   assert.equal(dialog.open, false);
 });
 
-async function createLoginInteraction({ reducedMotion = true } = {}) {
+async function createLoginInteraction({ reducedMotion = true, fakeCompletion = false } = {}) {
   const classes = new Set();
   const classList = {
     add: (value) => classes.add(value),
@@ -115,11 +186,17 @@ async function createLoginInteraction({ reducedMotion = true } = {}) {
   let now = 0;
   let timerId = 0;
   const intervals = new Map();
+  const timeouts = new Map();
   const window = {
     matchMedia: () => ({ matches: reducedMotion }),
     dispatchEvent() {},
     performance: { now: () => now },
-    setTimeout,
+    setTimeout(callback, delay) {
+      if (!fakeCompletion || ![250, 650].includes(delay)) return setTimeout(callback, delay);
+      const id = ++timerId;
+      timeouts.set(id, { callback, due: now + delay });
+      return id;
+    },
     setInterval(callback) { intervals.set(++timerId, callback); return timerId; },
     clearInterval(id) { intervals.delete(id); }
   };
@@ -150,6 +227,12 @@ async function createLoginInteraction({ reducedMotion = true } = {}) {
     advance(ms) {
       now += ms;
       for (const callback of [...intervals.values()]) callback();
+      for (const [id, timeout] of timeouts) {
+        if (timeout.due <= now) {
+          timeouts.delete(id);
+          timeout.callback();
+        }
+      }
     },
     progress: () => styles.get('--auth-progress'),
     close() { dialog.open = false; listeners.close(); }
@@ -168,7 +251,7 @@ test('autorização só conclui e gira após confirmação, sem submissão dupli
   login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(login.submit.dataset.authProgress, 'pending');
-  login.advance(25000);
+  login.advance(11750);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(login.submit.dataset.authProgress, 'complete');
   assert.match(login.submit.textContent, /100%/);
@@ -178,14 +261,14 @@ test('autorização só conclui e gira após confirmação, sem submissão dupli
   assert.equal(login.submit.disabled, false);
 });
 
-test('percentual visual avança em vinte e cinco segundos e aguarda confirmação abaixo de 100%', async () => {
+test('percentual visual aguarda confirmação abaixo de 100%', async () => {
   const login = await createLoginInteraction();
   const pending = login.send();
   assert.equal(login.submit.textContent, '0%');
-  login.advance(12500);
+  login.advance(5875);
   assert.equal(login.submit.textContent, '47%');
   assert.equal(login.progress(), '47%');
-  login.advance(12499);
+  login.advance(5874);
   assert.equal(login.submit.textContent, '94%');
   login.advance(1);
   assert.equal(login.submit.textContent, '95%');
@@ -198,13 +281,13 @@ test('percentual visual avança em vinte e cinco segundos e aguarda confirmaçã
   assert.equal(login.flipper.classList.contains('is-flipped'), true);
 });
 
-test('resposta rápida aguarda 25 segundos antes de concluir e girar', async () => {
+test('resposta rápida respeita o tempo visual antes de concluir e girar', async () => {
   const login = await createLoginInteraction({ reducedMotion: false });
   const pending = login.send();
   login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(login.submit.textContent, '0%');
-  login.advance(24999);
+  login.advance(10999);
   assert.equal(login.submit.textContent, '94%');
   assert.equal(login.flipper.classList.contains('is-flipped'), false);
   login.advance(1);
@@ -220,12 +303,34 @@ test('resposta rápida aguarda 25 segundos antes de concluir e girar', async () 
   assert.equal(login.flipper.classList.contains('is-flipped'), true);
 });
 
+test('resposta rápida conclui em 12 segundos com e sem movimento reduzido', async () => {
+  for (const reducedMotion of [false, true]) {
+    const login = await createLoginInteraction({ reducedMotion, fakeCompletion: true });
+    const pending = login.send();
+    login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    login.advance(reducedMotion ? 11750 : 11000);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (!reducedMotion) {
+      login.advance(350);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(login.submit.dataset.authProgress, 'complete');
+    login.advance(reducedMotion ? 249 : 649);
+    assert.equal(login.flipper.classList.contains('is-flipped'), false);
+    login.advance(1);
+    await pending;
+    assert.equal(login.flipper.classList.contains('is-flipped'), true);
+  }
+});
+
 test('fechar durante a conclusão visual cancela o giro', async () => {
   const login = await createLoginInteraction({ reducedMotion: false });
   const pending = login.send();
   login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
   await new Promise((resolve) => setImmediate(resolve));
-  login.advance(25000);
+  login.advance(11000);
   await new Promise((resolve) => setImmediate(resolve));
   login.advance(100);
   login.close();
@@ -259,7 +364,7 @@ test('resposta após fechamento não executa giro', async () => {
   assert.equal(login.submit.disabled, false);
 });
 
-test('fechamento durante os 25 segundos interrompe a espera sem giro', async () => {
+test('fechamento durante o carregamento interrompe a espera sem giro', async () => {
   const login = await createLoginInteraction();
   const pending = login.send();
   login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
@@ -286,7 +391,7 @@ test('fechamento durante a confirmação impede giro tardio', async () => {
   const pending = login.send();
   login.respond(true, { authenticated: true, role: 'member', csrfToken: 'token' });
   await new Promise((resolve) => setImmediate(resolve));
-  login.advance(25000);
+  login.advance(11750);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(login.submit.dataset.authProgress, 'complete');
   login.close();
