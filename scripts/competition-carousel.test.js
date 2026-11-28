@@ -192,7 +192,7 @@ test('rotação automática continua após navegação manual e permite pausar e
   const [national] = categories;
   const { playback } = categories;
   assert.equal(playback.timers.size, 1);
-  assert.equal([...playback.timers.values()][0].delay, 3000);
+  assert.equal([...playback.timers.values()][0].delay, 1000);
   playback.fire();
   assert.equal(national.carousel.dataset.index, '1');
   assert.equal(national.details.attributes['aria-live'], 'off');
@@ -200,7 +200,7 @@ test('rotação automática continua após navegação manual e permite pausar e
   assert.equal(national.carousel.dataset.index, '0');
   assert.equal(national.details.attributes['aria-live'], 'polite');
   assert.equal(playback.timers.size, 1);
-  assert.equal([...playback.timers.values()][0].delay, 550);
+  assert.equal([...playback.timers.values()][0].delay, 1000);
   national.previous.listeners.click();
   assert.equal(national.carousel.dataset.index, '2');
   playback.fire();
@@ -230,6 +230,48 @@ test('rotação automática continua após navegação manual e permite pausar e
   assert.equal(national.carousel.dataset.index, '2');
 });
 
+test('autoplay pauses only while a card is hovered and resumes on mouse leave', async () => {
+  const categories = await setup([
+    entry('Nacional', 'Nacional 1'),
+    entry('Nacional', 'Nacional 2'),
+    entry('Internacional', 'Internacional 1'),
+    entry('Internacional', 'Internacional 2')
+  ]);
+  const [national, international] = categories;
+  const { playback } = categories;
+
+  assert.equal(playback.timers.size, 2);
+  assert.ok([...playback.timers.values()].every(({ delay }) => delay === 1000));
+  assert.equal(national.carousel.listeners.mouseenter, undefined);
+  const animation = {
+    playState: 'running',
+    currentTime: 200,
+    effect: { getComputedTiming: () => ({ endTime: 550 }) },
+    pause() { this.playState = 'paused'; },
+    play() { this.playState = 'running'; }
+  };
+  national.track.children[0].getAnimations = () => [animation];
+  national.track.children[0].listeners.mouseenter();
+  assert.equal(playback.timers.size, 1);
+  assert.equal(animation.playState, 'paused');
+  assert.equal([...playback.timers.values()][0].delay, 1000);
+  assert.equal(international.carousel.dataset.index, '0');
+
+  national.track.children[0].listeners.mouseleave();
+  assert.equal(animation.playState, 'running');
+  assert.equal(playback.timers.size, 2);
+  assert.ok([...playback.timers.values()].every(({ delay }) => delay === 1000));
+
+  national.track.children[0].listeners.mouseenter();
+  national.pause.listeners.click();
+  national.track.children[0].listeners.mouseleave();
+  assert.equal(animation.playState, 'paused');
+  assert.equal(playback.timers.size, 1);
+  national.pause.listeners.click();
+  assert.equal(animation.playState, 'running');
+  assert.equal(playback.timers.size, 2);
+});
+
 test('rotação respeita visibilidade, movimento reduzido e ausência de itens', async () => {
   const categories = await setup([entry('Nacional', 'Uma'), entry('Nacional', 'Duas')]);
   const [national] = categories;
@@ -242,7 +284,7 @@ test('rotação respeita visibilidade, movimento reduzido e ausência de itens',
   assert.equal(playback.timers.size, 0);
   playback.setDocumentHidden(false);
   assert.equal(playback.timers.size, 1);
-  assert.equal([...playback.timers.values()][0].delay, 3000);
+  assert.equal([...playback.timers.values()][0].delay, 1000);
   playback.reduceMotion();
   assert.equal(playback.timers.size, 0);
   assert.equal(national.pause.textContent, 'Retomar movimento');

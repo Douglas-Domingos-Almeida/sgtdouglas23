@@ -242,12 +242,12 @@
     pause.setAttribute('aria-label', `${pause.textContent} das competições ${category}`);
   }
 
-  function syncCarouselAutoplay(carousel, delay = 3000) {
+  function syncCarouselAutoplay(carousel, delay = 1000) {
     const state = carouselPlayback.get(carousel);
     if (!state) return;
     window.clearTimeout(state.timer);
     state.timer = null;
-    if (!state.enabled || !state.visible || document.hidden
+    if (!state.enabled || !state.visible || state.hovered || document.hidden
       || carousel.querySelector('.competition-carousel__track').children.length < 2) return;
     state.timer = window.setTimeout(() => moveCarousel(carousel, 1, true), delay);
   }
@@ -260,16 +260,25 @@
     return remaining;
   }
 
+  function pauseCarouselMotion(carousel, state) {
+    if (state.pausedAnimations.length) return;
+    state.pausedAnimations = [...carousel.querySelector('.competition-carousel__track').children]
+      .flatMap((card) => card.getAnimations().filter((animation) => animation.playState === 'running'));
+    state.remaining = Math.max(0, ...state.pausedAnimations.map((animation) =>
+      animation.effect.getComputedTiming().endTime - (animation.currentTime || 0)));
+    state.pausedAnimations.forEach((animation) => animation.pause());
+  }
+
   function moveCarousel(carousel, direction, automatic = false) {
     const total = carousel.querySelector('.competition-carousel__track').children.length;
     if (total < 2) return;
     resumeCarouselMotion(carouselPlayback.get(carousel));
     const index = Number(carousel.dataset.index || 0);
     carousel.dataset.index = String((index + direction + total) % total);
-    carousel.style.setProperty('--competition-motion-duration', automatic ? '3000ms' : '550ms');
+    carousel.style.setProperty('--competition-motion-duration', '550ms');
     carousel.querySelector('.competition-carousel__details').setAttribute('aria-live', automatic ? 'off' : 'polite');
     updateCarousel(carousel);
-    syncCarouselAutoplay(carousel, automatic ? 3000 : 550);
+    syncCarouselAutoplay(carousel);
   }
 
   function renderCarousels() {
@@ -282,6 +291,21 @@
       track.replaceChildren(...entries.map(createImageCard));
       if (emptyMessage) emptyMessage.hidden = entries.length > 0;
       if (carousel) {
+        carouselPlayback.get(carousel).hovered = false;
+        [...track.children].forEach((card) => {
+          card.addEventListener('mouseenter', () => {
+            const state = carouselPlayback.get(carousel);
+            state.hovered = true;
+            pauseCarouselMotion(carousel, state);
+            syncCarouselAutoplay(carousel);
+          });
+          card.addEventListener('mouseleave', () => {
+            const state = carouselPlayback.get(carousel);
+            state.hovered = false;
+            if (state.enabled) resumeCarouselMotion(state);
+            syncCarouselAutoplay(carousel);
+          });
+        });
         carouselEntries.set(carousel, entries);
         carousel.dataset.index = '0';
         updateCarousel(carousel);
@@ -567,6 +591,7 @@
     carouselPlayback.set(carousel, {
       enabled: !reducedMotion.matches,
       visible: !('IntersectionObserver' in window),
+      hovered: false,
       timer: null,
       pausedAnimations: [],
       remaining: 0
@@ -576,15 +601,11 @@
     pause.addEventListener('click', () => {
       const state = carouselPlayback.get(carousel);
       state.enabled = !state.enabled;
-      let delay = 3000;
-      if (state.enabled) {
+      let delay = 1000;
+      if (state.enabled && !state.hovered) {
         delay = resumeCarouselMotion(state) || delay;
-      } else {
-        state.pausedAnimations = [...carousel.querySelector('.competition-carousel__track').children]
-          .flatMap((card) => card.getAnimations().filter((animation) => animation.playState === 'running'));
-        state.remaining = Math.max(0, ...state.pausedAnimations.map((animation) =>
-          animation.effect.getComputedTiming().endTime - (animation.currentTime || 0)));
-        state.pausedAnimations.forEach((animation) => animation.pause());
+      } else if (!state.enabled) {
+        pauseCarouselMotion(carousel, state);
       }
       updatePlaybackButton(carousel);
       syncCarouselAutoplay(carousel, delay);
