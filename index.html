@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261126-competition-carousel-vertical-arrows">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261127-gallery-sharp-v13">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -157,7 +157,7 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261126-sidebar"></script>
+    <script src="js/main.js?v=20261127-gallery-1-2-second-hold-v31"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261124-news-carousel-return" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261126-12s-loading"></script>
@@ -629,41 +629,44 @@
 
     <section class="card-marquee" aria-labelledby="card-marquee-title">
       <div class="section-heading">
-        <span class="section-heading__kicker">Galeria</span>
         <h2 id="card-marquee-title">CONQUISTAS QUE FAZEM PARTE DA NOSSA HISTÓRIA</h2>
       </div>
 
-      <div class="card-marquee__viewport">
-        <div class="card-marquee__track">
-        <ul class="card-marquee__group">
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(1).jfif" alt="Atletas Master em competição - foto 1" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(2).jfif" alt="Atletas Master em competição - foto 2" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(3).jfif" alt="Atletas Master em competição - foto 3" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(4).jfif" alt="Atletas Master em competição - foto 4" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(5).jfif" alt="Atletas Master em competição - foto 5" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(6).jfif" alt="Atletas Master em competição - foto 6" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(7).jfif" alt="Atletas Master em competição - foto 7" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(8).jfif" alt="Atletas Master em competição - foto 8" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(9).jfif" alt="Atletas Master em competição - foto 9" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(10).jfif" alt="Atletas Master em competição - foto 10" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(11).jfif" alt="Atletas Master em competição - foto 11" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(12).jfif" alt="Atletas Master em competição - foto 12" draggable="false"></li>
-        </ul>
-        <ul class="card-marquee__group" aria-hidden="true">
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(1).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(2).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(3).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(4).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(5).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(6).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(7).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Master%20(8).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(9).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(10).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(11).jfif" alt="" draggable="false"></li>
-          <li class="card-marquee__card"><img src="imagens/Master/Mater%20(12).jfif" alt="" draggable="false"></li>
-        </ul>
+      <div class="card-marquee__stage" data-gallery-carousel role="region" aria-roledescription="carrossel" aria-labelledby="card-marquee-title" aria-describedby="card-marquee-help">
+        <div class="card-marquee__backdrop" aria-hidden="true">
+          <img src="imagens/Master/Master%20(1).jfif" data-gallery-background-layer class="is-active" alt="" loading="lazy" decoding="async">
+          <img src="imagens/Master/Master%20(1).jfif" data-gallery-background-layer alt="" loading="lazy" decoding="async">
         </div>
+        <div class="card-marquee__scrim" aria-hidden="true"></div>
+
+        <div class="card-marquee__copy">
+          <h3 data-gallery-title>Registro fotográfico</h3>
+          <p class="card-marquee__category" data-gallery-category>Atletismo Master</p>
+          <p class="card-marquee__description" data-gallery-description>Atletas Master em competição - foto 1</p>
+          <p class="card-marquee__status" data-gallery-status role="status" aria-live="polite" hidden></p>
+        </div>
+
+        <div class="card-marquee__cards-viewport" data-gallery-swipe role="group" aria-label="Fotografias da galeria" tabindex="0">
+          <div class="card-marquee__track" data-gallery-track>
+            <ul class="card-marquee__set" data-gallery-set>
+              <li class="card-marquee__card is-current"><img src="imagens/Master/Master%20(1).jfif" alt="Atletas Master em competição - foto 1" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(2).jfif" alt="Atletas Master em competição - foto 2" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(3).jfif" alt="Atletas Master em competição - foto 3" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(4).jfif" alt="Atletas Master em competição - foto 4" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(5).jfif" alt="Atletas Master em competição - foto 5" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(6).jfif" alt="Atletas Master em competição - foto 6" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(7).jfif" alt="Atletas Master em competição - foto 7" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Master%20(8).jfif" alt="Atletas Master em competição - foto 8" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Mater%20(9).jfif" alt="Atletas Master em competição - foto 9" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Mater%20(10).jfif" alt="Atletas Master em competição - foto 10" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Mater%20(11).jfif" alt="Atletas Master em competição - foto 11" draggable="false"></li>
+              <li class="card-marquee__card"><img src="imagens/Master/Mater%20(12).jfif" alt="Atletas Master em competição - foto 12" draggable="false"></li>
+            </ul>
+          </div>
+        </div>
+
+        <p class="card-marquee__empty" data-gallery-empty hidden>Nenhuma fotografia está disponível nesta galeria.</p>
+        <p class="card-marquee__sr-only" id="card-marquee-help">Uma fotografia percorre a sequência por vez, com uma breve pausa entre elas. Passe o mouse sobre a galeria para pausar. Deslize para navegar ou use as setas esquerda e direita ao focar os cartões. A animação é desativada com a preferência por movimento reduzido.</p>
       </div>
     </section>
 

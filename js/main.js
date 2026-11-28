@@ -1787,7 +1787,748 @@ function initVideoRegistration() {
   });
 }
 
+function initGalleryCarousel() {
+  const stage = document.querySelector('[data-gallery-carousel]');
+  const track = stage?.querySelector('[data-gallery-track]');
+  const set = track?.querySelector('[data-gallery-set]');
+
+  if (!stage || !track || !set) return;
+
+  const cards = Array.from(set.children);
+  const cardsViewport = stage.querySelector('[data-gallery-swipe]');
+  const backgroundLayers = Array.from(stage.querySelectorAll('[data-gallery-background-layer]'));
+  const description = stage.querySelector('[data-gallery-description]');
+  const status = stage.querySelector('[data-gallery-status]');
+  const emptyMessage = stage.querySelector('[data-gallery-empty]');
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const movementDuration = 1000;
+  const backgroundTransitionDuration = 520;
+  const holdDuration = 1200;
+  const backgroundFadeStart = movementDuration - backgroundTransitionDuration;
+  const backgroundFadeOffset = backgroundFadeStart / movementDuration;
+  let currentIndex = 0;
+  let nextIndex = 0;
+  let activeBackgroundIndex = Math.max(0, backgroundLayers.findIndex((layer) => layer.classList.contains('is-active')));
+  let backgroundRequestId = 0;
+  let activeCycle = null;
+  let cycleFrame = 0;
+  let holdTimer = 0;
+  let holdStartedAt = 0;
+  let holdRemaining = holdDuration;
+  let scrollTimer = 0;
+  let programmaticScrollTimer = 0;
+  let programmaticScrollIndex = null;
+  let isPreparing = false;
+  let pendingIndex = null;
+  let isVisible = false;
+  let isPageVisible = !document.hidden;
+  let isHovered = false;
+  let isFocused = false;
+  let isDragging = false;
+  let shouldPlay = false;
+
+  if (cards.length === 0) {
+    if (emptyMessage) emptyMessage.hidden = false;
+    const copy = stage.querySelector('.card-marquee__copy');
+    if (copy) copy.hidden = true;
+    if (cardsViewport) cardsViewport.hidden = true;
+    return;
+  }
+
+  function modulo(value, divisor) {
+    return ((value % divisor) + divisor) % divisor;
+  }
+
+  function ensureImageReady(image) {
+    if (!image) return Promise.reject(new Error('A imagem da galeria não foi encontrada.'));
+
+    const loaded = image.complete
+      ? Promise.resolve()
+      : new Promise((resolve, reject) => {
+        const onLoad = () => {
+          image.removeEventListener('error', onError);
+          resolve();
+        };
+        const onError = () => {
+          image.removeEventListener('load', onLoad);
+          reject(new Error(`Falha ao carregar ${image.currentSrc || image.src}`));
+        };
+        image.addEventListener('load', onLoad, { once: true });
+        image.addEventListener('error', onError, { once: true });
+      });
+
+    return loaded.then(() => {
+      if (image.naturalWidth === 0) {
+        throw new Error(`Falha ao carregar ${image.currentSrc || image.src}`);
+      }
+      return typeof image.decode === 'function' ? image.decode() : undefined;
+    });
+  }
+
+  function updateImageStatus(image) {
+    if (!status) return;
+    const failed = image.complete && image.naturalWidth === 0;
+    status.hidden = !failed;
+    status.textContent = failed
+      ? 'A foto atual não carregou. Deslize para continuar.'
+      : '';
+  }
+
+  function reportBackgroundError(requestId, error) {
+    if (requestId !== backgroundRequestId) return;
+    console.error('Não foi possível atualizar o fundo da galeria; a imagem anterior foi mantida.', error);
+    if (status) {
+      status.hidden = false;
+      status.textContent = 'Não foi possível atualizar o fundo. A fotografia anterior foi mantida.';
+    }
+  }
+
+  function waitForOpacityTransition(element) {
+    return new Promise((resolve) => {
+      let timeout = 0;
+
+      function finish(event) {
+        if (event && (event.target !== element || event.propertyName !== 'opacity')) return;
+        window.clearTimeout(timeout);
+        element.removeEventListener('transitionend', finish);
+        resolve();
+      }
+
+      element.addEventListener('transitionend', finish);
+      timeout = window.setTimeout(() => finish(), backgroundTransitionDuration + 100);
+    });
+  }
+
+  function resetBackgroundLayers() {
+    stage.classList.add('is-resetting');
+    backgroundLayers.forEach((layer, index) => {
+      layer.classList.toggle('is-active', index === activeBackgroundIndex);
+    });
+    void stage.offsetWidth;
+    stage.classList.remove('is-resetting');
+  }
+
+  async function updateGalleryBackground(image, animate = true) {
+    if (!image || backgroundLayers.length < 2) return;
+    const source = image.currentSrc || image.src;
+    const requestId = ++backgroundRequestId;
+    const activeLayer = backgroundLayers[activeBackgroundIndex];
+    if (!source || (activeLayer && (activeLayer.currentSrc || activeLayer.src) === source)) return;
+
+    const nextIndex = activeBackgroundIndex === 0 ? 1 : 0;
+    const nextLayer = backgroundLayers[nextIndex];
+    if ((nextLayer.currentSrc || nextLayer.src) !== source) nextLayer.src = source;
+
+    try {
+      await ensureImageReady(nextLayer);
+    } catch (error) {
+      reportBackgroundError(requestId, error);
+      return;
+    }
+
+    if (requestId !== backgroundRequestId) return;
+
+    if (animate && !motionPreference.matches) {
+      nextLayer.classList.add('is-active');
+      await waitForOpacityTransition(nextLayer);
+      if (requestId !== backgroundRequestId) return;
+    } else {
+      stage.classList.add('is-resetting');
+      nextLayer.classList.add('is-active');
+      activeLayer?.classList.remove('is-active');
+      activeBackgroundIndex = nextIndex;
+      void stage.offsetWidth;
+      stage.classList.remove('is-resetting');
+      return;
+    }
+
+    activeLayer?.classList.remove('is-active');
+    nextLayer.classList.add('is-active');
+    activeBackgroundIndex = nextIndex;
+  }
+
+  function setCurrentCard(index) {
+    currentIndex = modulo(index, cards.length);
+    const image = cards[currentIndex].querySelector('img');
+    const number = String(currentIndex + 1).padStart(2, '0');
+
+    if (description) description.textContent = image?.alt || `Fotografia ${number} da galeria UCA`;
+    if (image) updateImageStatus(image);
+    cards.forEach((card, index) => {
+      const isCurrent = index === currentIndex;
+      card.classList.toggle('is-current', isCurrent);
+      if (isCurrent) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
+    });
+  }
+
+  function pauseHold() {
+    if (!holdTimer) return;
+    window.clearTimeout(holdTimer);
+    holdTimer = 0;
+    holdRemaining = Math.max(0, holdRemaining - (performance.now() - holdStartedAt));
+  }
+
+  function resumeHold() {
+    if (!shouldPlay || activeCycle || isPreparing || holdTimer || cards.length < 2) return;
+    if (pendingIndex !== null) {
+      startCycle(pendingIndex);
+      return;
+    }
+    if (holdRemaining <= 0) {
+      startCycle(nextIndex);
+      return;
+    }
+
+    holdStartedAt = performance.now();
+    holdTimer = window.setTimeout(() => {
+      holdTimer = 0;
+      holdRemaining = 0;
+      startCycle(nextIndex);
+    }, holdRemaining);
+  }
+
+  function cancelCurrentCycle(commitTransition = false) {
+    backgroundRequestId += 1;
+    isPreparing = false;
+    pendingIndex = null;
+    pauseHold();
+
+    if (cycleFrame) {
+      window.cancelAnimationFrame(cycleFrame);
+      cycleFrame = 0;
+    }
+
+    const cycle = activeCycle;
+    if (!cycle) {
+      resetBackgroundLayers();
+      return;
+    }
+    activeCycle = null;
+    cycle.animation.onfinish = null;
+    cycle.animation.cancel();
+    cycle.fadeAnimation?.cancel();
+    cycle.stripAnimation?.cancel();
+    set.style.transform = '';
+    cycle.element.remove();
+    cycle.card.classList.remove('is-in-motion');
+
+    if (commitTransition && cycle.fadeStarted && cycle.needsBackground) {
+      cycle.previousLayer?.classList.remove('is-active');
+      cycle.nextLayer.classList.add('is-active');
+      activeBackgroundIndex = cycle.backgroundIndex;
+      setCurrentCard(cycle.index);
+    } else {
+      resetBackgroundLayers();
+    }
+  }
+
+  function beginCycleFade(cycle) {
+    if (activeCycle !== cycle || cycle.fadeStarted) return;
+    cycle.fadeStarted = true;
+    if (cycle.needsBackground) cycle.nextLayer.classList.add('is-active');
+    setCurrentCard(cycle.index);
+
+    window.requestAnimationFrame(() => {
+      if (activeCycle !== cycle) return;
+      const transition = cycle.nextLayer?.getAnimations()
+        .find((animation) => animation.transitionProperty === 'opacity');
+      if (transition && !shouldPlay) transition.pause();
+    });
+  }
+
+  function watchCycle() {
+    if (!activeCycle || !shouldPlay) return;
+    if (Number(activeCycle.animation.currentTime) >= backgroundFadeStart) {
+      beginCycleFade(activeCycle);
+    }
+    cycleFrame = window.requestAnimationFrame(watchCycle);
+  }
+
+  function finishCycle(cycle) {
+    if (activeCycle !== cycle) return;
+    if (!cycle.fadeStarted) beginCycleFade(cycle);
+
+    if (cycle.needsBackground) {
+      cycle.previousLayer?.classList.remove('is-active');
+      cycle.nextLayer.classList.add('is-active');
+      activeBackgroundIndex = cycle.backgroundIndex;
+    }
+
+    cycle.animation.onfinish = null;
+    cycle.fadeAnimation?.cancel();
+    cycle.stripAnimation?.cancel();
+    window.clearTimeout(scrollTimer);
+    programmaticScrollIndex = cycle.index;
+    while (set.firstElementChild && set.firstElementChild !== cycle.card) {
+      set.append(set.firstElementChild);
+    }
+    set.append(cycle.card);
+    set.style.transform = '';
+    if (cardsViewport) cardsViewport.scrollLeft = 0;
+    cycle.element.remove();
+    cycle.card.classList.remove('is-in-motion');
+    activeCycle = null;
+    if (cycleFrame) {
+      window.cancelAnimationFrame(cycleFrame);
+      cycleFrame = 0;
+    }
+
+    nextIndex = modulo(cycle.index + 1, cards.length);
+    pendingIndex = null;
+    holdRemaining = holdDuration;
+    window.clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = window.setTimeout(() => {
+      programmaticScrollIndex = null;
+    }, 100);
+    resumeHold();
+  }
+
+  async function startCycle(index) {
+    if (!shouldPlay || activeCycle || isPreparing || cards.length < 2) return;
+
+    const cycleIndex = modulo(index, cards.length);
+    const card = cards[cycleIndex];
+    const image = card.querySelector('img');
+    const source = image?.currentSrc || image?.src;
+    if (!image || !source) {
+      const requestId = ++backgroundRequestId;
+      reportBackgroundError(requestId, new Error(`A fotografia ${cycleIndex + 1} não possui uma imagem válida.`));
+      nextIndex = modulo(cycleIndex + 1, cards.length);
+      holdRemaining = holdDuration;
+      resumeHold();
+      return;
+    }
+
+    pendingIndex = cycleIndex;
+    isPreparing = true;
+    const requestId = ++backgroundRequestId;
+    const previousLayer = backgroundLayers[activeBackgroundIndex];
+    const backgroundIndex = activeBackgroundIndex === 0 ? 1 : 0;
+    const nextLayer = backgroundLayers[backgroundIndex];
+    const needsBackground = Boolean(
+      nextLayer
+      && (!previousLayer || (previousLayer.currentSrc || previousLayer.src) !== source)
+    );
+    if (needsBackground && (nextLayer.currentSrc || nextLayer.src) !== source) nextLayer.src = source;
+
+    try {
+      await Promise.all([
+        ensureImageReady(image),
+        needsBackground ? ensureImageReady(nextLayer) : Promise.resolve()
+      ]);
+    } catch (error) {
+      if (requestId !== backgroundRequestId) return;
+      isPreparing = false;
+      pendingIndex = null;
+      reportBackgroundError(requestId, error);
+      nextIndex = modulo(cycleIndex + 1, cards.length);
+      holdRemaining = holdDuration;
+      resumeHold();
+      return;
+    }
+
+    if (requestId !== backgroundRequestId) return;
+    isPreparing = false;
+    if (!shouldPlay) {
+      pendingIndex = cycleIndex;
+      holdRemaining = 0;
+      return;
+    }
+    pendingIndex = null;
+
+    const stageRect = stage.getBoundingClientRect();
+    const viewportRect = cardsViewport?.getBoundingClientRect() || stageRect;
+    const cardRect = card.getBoundingClientRect();
+    const visible = cardRect.width > 0
+      && cardRect.height > 0
+      && cardRect.right > viewportRect.left
+      && cardRect.left < viewportRect.right
+      && cardRect.bottom > viewportRect.top
+      && cardRect.top < viewportRect.bottom;
+    const startX = visible
+      ? cardRect.left - stageRect.left
+      : viewportRect.right - stageRect.left;
+    const startY = visible
+      ? cardRect.top - stageRect.top
+      : (cards[0].getBoundingClientRect().top - stageRect.top);
+    const width = cardRect.width || cards[0].getBoundingClientRect().width;
+    const height = cardRect.height || cards[0].getBoundingClientRect().height;
+    if (width <= 0 || height <= 0 || stageRect.width <= 0 || stageRect.height <= 0) {
+      nextIndex = modulo(cycleIndex + 1, cards.length);
+      holdRemaining = holdDuration;
+      resumeHold();
+      return;
+    }
+
+    const setStyles = window.getComputedStyle(set);
+    const gap = Number.parseFloat(setStyles.columnGap || setStyles.gap) || 0;
+    const cardStep = width + gap;
+    const moveElement = document.createElement('div');
+    moveElement.className = 'card-marquee__zoom-transition';
+    moveElement.setAttribute('aria-hidden', 'true');
+    moveElement.style.left = `${startX}px`;
+    moveElement.style.top = `${startY}px`;
+    moveElement.style.width = `${width}px`;
+    moveElement.style.height = `${height}px`;
+    const cardStyle = window.getComputedStyle(card);
+    moveElement.style.borderRadius = cardStyle.borderRadius;
+
+    const moveImage = document.createElement('img');
+    moveImage.src = source;
+    moveImage.alt = '';
+    moveImage.draggable = false;
+    moveElement.append(moveImage);
+    stage.insertBefore(moveElement, stage.querySelector('.card-marquee__scrim'));
+    card.classList.add('is-in-motion');
+    const stripShift = cardStep;
+    const stripKeyframes = [
+      {
+        offset: 0,
+        transform: 'translate3d(0, 0, 0)',
+        easing: 'cubic-bezier(0.4, 0, 0.75, 1)'
+      },
+      {
+        offset: 0.48,
+        transform: `translate3d(${-stripShift * 0.2}px, 0, 0)`,
+        easing: 'cubic-bezier(0.62, 0.01, 0.9, 0.32)'
+      },
+      {
+        offset: 1,
+        transform: `translate3d(${-stripShift}px, 0, 0)`
+      }
+    ];
+    const stripAnimation = stripShift > 0
+      ? set.animate(stripKeyframes, {
+        duration: movementDuration,
+        easing: 'linear',
+        fill: 'forwards'
+      })
+      : null;
+
+    const fullScale = Math.min(stageRect.width / width, stageRect.height / height);
+    const fullWidth = width * fullScale;
+    const fullHeight = height * fullScale;
+    const fullX = (stageRect.width - fullWidth) / 2 - startX;
+    const fullY = (stageRect.height - fullHeight) / 2 - startY;
+    const activeCardKeyframes = [
+      {
+        offset: 0,
+        transform: 'translate3d(0, 0, 0) scale(1)',
+        borderRadius: cardStyle.borderRadius,
+        filter: 'brightness(1) saturate(1)',
+        easing: 'cubic-bezier(0.4, 0, 0.75, 1)'
+      },
+      {
+        offset: 0.48,
+        transform: `translate3d(${-stripShift * 0.2}px, 0, 0) scale(1)`,
+        borderRadius: cardStyle.borderRadius,
+        filter: 'brightness(1) saturate(1)',
+        easing: 'cubic-bezier(0.62, 0.01, 0.9, 0.32)'
+      },
+      {
+        offset: backgroundFadeOffset,
+        transform: `translate3d(${-stripShift * 0.35}px, 0, 0) scale(1.035)`,
+        borderRadius: cardStyle.borderRadius,
+        filter: 'brightness(1) saturate(1)',
+        easing: 'cubic-bezier(0.65, 0, 0.9, 0.35)'
+      },
+      {
+        offset: 0.82,
+        transform: `translate3d(${fullX}px, ${fullY}px, 0) scale(${fullScale})`,
+        borderRadius: window.getComputedStyle(stage).borderRadius,
+        filter: 'brightness(0.88) saturate(0.96)',
+        easing: 'linear'
+      },
+      {
+        offset: 1,
+        transform: `translate3d(${fullX}px, ${fullY}px, 0) scale(${fullScale})`,
+        borderRadius: window.getComputedStyle(stage).borderRadius,
+        filter: 'brightness(0.88) saturate(0.96)'
+      }
+    ];
+    const animation = moveElement.animate(activeCardKeyframes, {
+      duration: movementDuration,
+      easing: 'linear',
+      fill: 'forwards'
+    });
+    const fadeAnimation = moveImage.animate([
+      { offset: 0, opacity: 1 },
+      { offset: backgroundFadeOffset, opacity: 1 },
+      { offset: 1, opacity: 0 }
+    ], {
+      duration: movementDuration,
+      easing: 'linear',
+      fill: 'forwards'
+    });
+    const sequenceTime = document.timeline.currentTime;
+    if (sequenceTime !== null) {
+      if (stripAnimation) stripAnimation.startTime = sequenceTime;
+      animation.startTime = sequenceTime;
+      fadeAnimation.startTime = sequenceTime;
+    }
+
+    const cycle = {
+      index: cycleIndex,
+      card,
+      element: moveElement,
+      animation,
+      fadeAnimation,
+      stripAnimation,
+      previousLayer,
+      nextLayer,
+      backgroundIndex,
+      needsBackground,
+      fadeStarted: false
+    };
+    activeCycle = cycle;
+    animation.onfinish = () => finishCycle(cycle);
+    watchCycle();
+  }
+
+  function measureCarousel() {
+    if (!cardsViewport) return;
+
+    const interruptedIndex = activeCycle?.index ?? pendingIndex;
+    const interruptedAfterFade = Boolean(activeCycle?.fadeStarted);
+    if (activeCycle || isPreparing) {
+      cancelCurrentCycle(interruptedAfterFade);
+      if (interruptedIndex !== null) {
+        nextIndex = interruptedAfterFade
+          ? modulo(interruptedIndex + 1, cards.length)
+          : interruptedIndex;
+        holdRemaining = 0;
+      }
+    }
+
+    const styles = window.getComputedStyle(set);
+    const gap = Number.parseFloat(styles.columnGap || styles.gap) || 0;
+    const viewportWidth = cardsViewport.clientWidth;
+    if (viewportWidth > 0) {
+      const cardWidth = Math.max(72, viewportWidth / 2.5 - gap);
+      stage.style.setProperty('--gallery-card-width', `${cardWidth}px`);
+    }
+  }
+
+  function handleCarouselResize() {
+    measureCarousel();
+    applyPlaybackState();
+  }
+
+  cards.forEach((card) => {
+    const image = card.querySelector('img');
+    if (!image) return;
+    image.addEventListener('error', () => {
+      if (card.classList.contains('is-current')) updateImageStatus(image);
+    });
+  });
+
+  function scrollCardIntoView(index) {
+    if (!cardsViewport) return;
+    const cardRect = cards[index].getBoundingClientRect();
+    const viewportRect = cardsViewport.getBoundingClientRect();
+    const delta = cardRect.left + cardRect.width / 2 - (viewportRect.left + viewportRect.width / 2);
+    if (Math.abs(delta) < 1) return;
+
+    programmaticScrollIndex = index;
+    window.clearTimeout(programmaticScrollTimer);
+    cardsViewport.scrollBy({
+      left: delta,
+      behavior: motionPreference.matches ? 'auto' : 'smooth'
+    });
+    if (motionPreference.matches) {
+      programmaticScrollIndex = null;
+      return;
+    }
+    programmaticScrollTimer = window.setTimeout(() => {
+      programmaticScrollIndex = null;
+    }, 700);
+  }
+
+  function selectCard(index, shouldScroll = true) {
+    const selectedIndex = modulo(index, cards.length);
+    if (selectedIndex === currentIndex) {
+      if (shouldScroll) scrollCardIntoView(selectedIndex);
+      return;
+    }
+
+    cancelCurrentCycle();
+    holdRemaining = holdDuration;
+    currentIndex = selectedIndex;
+    nextIndex = modulo(selectedIndex + 1, cards.length);
+    setCurrentCard(selectedIndex);
+    if (shouldScroll) scrollCardIntoView(selectedIndex);
+
+    const image = cards[selectedIndex].querySelector('img');
+    updateGalleryBackground(image, !motionPreference.matches).then(() => {
+      if (currentIndex === selectedIndex) resumeHold();
+    });
+  }
+
+  function nearestCardIndex() {
+    if (!cardsViewport) return currentIndex;
+    const viewportRect = cardsViewport.getBoundingClientRect();
+    const center = viewportRect.left + viewportRect.width / 2;
+    return cards.reduce((nearest, card, index) => {
+      const rect = card.getBoundingClientRect();
+      const currentDistance = Math.abs(rect.left + rect.width / 2 - center);
+      const nearestRect = cards[nearest].getBoundingClientRect();
+      const nearestDistance = Math.abs(nearestRect.left + nearestRect.width / 2 - center);
+      return currentDistance < nearestDistance ? index : nearest;
+    }, 0);
+  }
+
+  cardsViewport?.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    selectCard(currentIndex + (event.key === 'ArrowRight' ? 1 : -1));
+  });
+
+  cardsViewport?.addEventListener('scroll', () => {
+    if (activeCycle || isPreparing || programmaticScrollIndex !== null) return;
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      if (activeCycle || isPreparing || programmaticScrollIndex !== null) return;
+      const index = nearestCardIndex();
+      if (index !== currentIndex) selectCard(index, false);
+    }, 120);
+  }, { passive: true });
+
+  cardsViewport?.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    window.clearTimeout(programmaticScrollTimer);
+    programmaticScrollIndex = null;
+    isDragging = true;
+    applyPlaybackState();
+  });
+
+  function finishPointerInteraction() {
+    isDragging = false;
+    applyPlaybackState();
+  }
+
+  cardsViewport?.addEventListener('pointerup', finishPointerInteraction);
+  cardsViewport?.addEventListener('pointercancel', finishPointerInteraction);
+
+  stage.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    isHovered = true;
+    applyPlaybackState();
+  });
+  stage.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    isHovered = false;
+    applyPlaybackState();
+  });
+  stage.addEventListener('focusin', (event) => {
+    isFocused = event.target.matches(':focus-visible');
+    applyPlaybackState();
+  });
+  stage.addEventListener('focusout', (event) => {
+    if (stage.contains(event.relatedTarget)) return;
+    isFocused = false;
+    applyPlaybackState();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    isPageVisible = !document.hidden;
+    applyPlaybackState();
+  });
+
+  function syncMotionPreference() {
+    if (motionPreference.matches) {
+      const cycle = activeCycle;
+      const pending = cycle?.index ?? pendingIndex;
+      cancelCurrentCycle(Boolean(cycle?.fadeStarted));
+      if (cycle?.fadeStarted) {
+        currentIndex = cycle.index;
+        setCurrentCard(cycle.index);
+        updateGalleryBackground(cards[cycle.index].querySelector('img'), false);
+        nextIndex = modulo(cycle.index + 1, cards.length);
+      } else if (pending !== null && pending !== undefined) {
+        nextIndex = pending;
+      }
+    } else {
+      holdRemaining = holdDuration;
+    }
+
+    measureCarousel();
+    applyPlaybackState();
+  }
+
+  function applyPlaybackState() {
+    shouldPlay = Boolean(
+      !motionPreference.matches
+      && isVisible
+      && isPageVisible
+      && !isHovered
+      && !isFocused
+      && !isDragging
+    );
+    stage.classList.toggle('is-playing', shouldPlay);
+
+    if (activeCycle) {
+      if (shouldPlay) {
+        activeCycle.animation.play();
+        activeCycle.fadeAnimation?.play();
+        activeCycle.stripAnimation?.play();
+        if (!cycleFrame) watchCycle();
+      } else {
+        activeCycle.animation.pause();
+        activeCycle.fadeAnimation?.pause();
+        activeCycle.stripAnimation?.pause();
+        if (cycleFrame) {
+          window.cancelAnimationFrame(cycleFrame);
+          cycleFrame = 0;
+        }
+      }
+
+      if (activeCycle.fadeStarted && activeCycle.needsBackground) {
+        const transition = activeCycle.nextLayer.getAnimations()
+          .find((animation) => animation.transitionProperty === 'opacity');
+        if (transition) {
+          if (shouldPlay) transition.play();
+          else transition.pause();
+        }
+      }
+      return;
+    }
+
+    if (shouldPlay) resumeHold();
+    else pauseHold();
+  }
+
+  if (typeof IntersectionObserver === 'function') {
+    const observer = new IntersectionObserver((entries) => {
+      isVisible = entries.some((entry) => entry.isIntersecting);
+      applyPlaybackState();
+    }, { threshold: 0.01 });
+    observer.observe(stage);
+  } else {
+    isVisible = true;
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    const resizeObserver = new ResizeObserver(handleCarouselResize);
+    resizeObserver.observe(cardsViewport);
+  } else {
+    window.addEventListener('resize', handleCarouselResize);
+  }
+
+  if (typeof motionPreference.addEventListener === 'function') {
+    motionPreference.addEventListener('change', syncMotionPreference);
+  } else {
+    motionPreference.addListener(syncMotionPreference);
+  }
+
+  setCurrentCard(0);
+  updateGalleryBackground(cards[0].querySelector('img'), false);
+  syncMotionPreference();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  initGalleryCarousel();
   initTestimonialActions();
   initTestimonialDetail();
   initJuntosPodemosVideos();
