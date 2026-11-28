@@ -1,12 +1,14 @@
 import { fork, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { getDevOrigin } from './dev-origin.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const backendRoot = path.join(root, 'BackEnd');
+const frontendArguments = process.argv.slice(2);
 const environment = {
   ...process.env,
-  APP_ORIGIN: process.env.APP_ORIGIN || 'http://127.0.0.1:5173',
+  APP_ORIGIN: getDevOrigin(frontendArguments),
   AUTH_COOKIE_SECURE: process.env.AUTH_COOKIE_SECURE || 'false',
   PORT: '3000'
 };
@@ -47,7 +49,6 @@ backend.once('exit', (code) => {
 backend.once('message', (message) => {
   if (message !== 'ready' || stopping) return;
   clearTimeout(startupTimeout);
-  const frontendArguments = process.argv.slice(2);
   if (!frontendArguments.some((argument) => argument === '--host' || argument.startsWith('--host='))) {
     frontendArguments.unshift('--host', '127.0.0.1');
   }

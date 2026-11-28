@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f37">
+  <title>Vídeos UCA — Protótipo editorial</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./video-slider-prototype.css">
+  <script src="../js/video-slider-data.js"></script>
+  <script type="module" src="./video-slider-prototype.js"></script>
+</head>
+<body>
+  <main>
+    <section class="editorial-slider" data-slider data-tone="field" aria-labelledby="section-title">
+      <div class="editorial-slider__inner">
+        <header class="editorial-slider__intro">
+          <h1 id="section-title">Atletismo Master, em movimento</h1>
+          <p>A UCA reúne notícias, humor e entretenimento em torno do esporte master, da amizade e das conquistas do nosso time.</p>
+        </header>
+
+        <div class="editorial-slider__layout" data-content>
+          <div class="editorial-slider__story" data-story>
+            <p class="editorial-slider__position">
+              <span data-current>01</span>
+              <span aria-hidden="true">/</span>
+              <span data-total>05</span>
+            </p>
+            <h2 data-title>Velocista de Blumenau é dono da melhor marca do mundo na categoria master</h2>
+            <p class="editorial-slider__category" data-category>Conquistas</p>
+            <p class="editorial-slider__description" data-description>Histórias de velocidade e conquistas que inspiram o atletismo Master.</p>
+            <p class="editorial-slider__details" data-details></p>
+
+            <nav class="editorial-slider__controls" aria-label="Navegação dos vídeos">
+              <button class="editorial-slider__arrow" type="button" data-previous aria-label="Vídeo anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <div class="editorial-slider__indicators" data-indicators role="group" aria-label="Selecionar vídeo"></div>
+              <button class="editorial-slider__arrow" type="button" data-next aria-label="Próximo vídeo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+              <button class="editorial-slider__autoplay" type="button" data-autoplay aria-pressed="true" aria-label="Pausar avanço automático">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="editorial-slider__pause-icon" d="M8 5v14M16 5v14"/>
+                  <path class="editorial-slider__play-icon" d="m8 5 12 7-12 7z"/>
+                </svg>
+                <span data-autoplay-label>Pausar sequência</span>
+              </button>
+            </nav>
+          </div>
+
+          <div class="editorial-slider__stage-wrap">
+            <div class="editorial-slider__stage" data-stage role="region" aria-label="Vídeo em destaque e prévias">
+              <div class="editorial-slider__layer editorial-slider__layer--previous" data-layer data-depth="0.35" aria-hidden="true">
+                <img src="./assets/editorial-video/master-pta-2022.jpg" data-previous-poster alt="">
+              </div>
+              <div class="editorial-slider__layer editorial-slider__layer--next" data-layer data-depth="0.75" aria-hidden="true">
+                <img src="./assets/editorial-video/bill-collins.jpg" data-next-poster alt="">
+              </div>
+              <video class="editorial-slider__video" data-video poster="./assets/editorial-video/velocista-blumenau.jpg" controls playsinline preload="metadata">
+                <source type="video/mp4">
+                Seu navegador não suporta a reprodução de vídeos.
+              </video>
+              <span class="editorial-slider__frame-mark" aria-hidden="true"></span>
+            </div>
+            <p class="editorial-slider__media-status" data-media-status role="status" hidden></p>
+            <p class="editorial-slider__announcement" data-announcement role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <p class="editorial-slider__empty" data-empty-state hidden>Nenhum vídeo está disponível neste momento.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

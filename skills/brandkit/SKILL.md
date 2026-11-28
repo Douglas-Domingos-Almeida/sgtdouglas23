@@ -1,65 +1,68 @@
 ---
 name: brandkit
-description: Skill tạo/định hướng brand kit: màu, chữ, logo vibe, mockup, không chỉ làm đẹp bề mặt.
+description: Xác định định hướng thương hiệu và cách áp dụng vào UI dựa trên brief, tài sản và ràng buộc hiện có.
 ---
 
-# Brandkit Skill VI
+# Brandkit
 
-Dùng khi cần định hình thương hiệu trước UI.
+Dùng khi brief yêu cầu định hình hoặc làm rõ định hướng thương hiệu trước khi thiết kế UI. Skill này bổ sung, không thay thế Taste Gate trong [AGENTS.md](../../AGENTS.md) và [DMCTN Taste Gate](../../.cursor/rules/dmctn-taste-gate.mdc).
 
-## Thành phần brand kit
+## Phạm vi và nguyên tắc
 
-- định vị: ai dùng, vì sao tin
-- cảm giác: mạnh, gần gũi, cao cấp, kỹ thuật, dân dụng, cộng đồng
-- màu chính/phụ/trung tính
-- typography: heading/body/mono nếu cần
-- icon style
-- ảnh/minh hoạ style
-- quy tắc không dùng
+- Dùng brief, người dùng, bối cảnh sử dụng và tài sản hiện có làm căn cứ; không suy đoán nhân khẩu học hay lời hứa thương hiệu.
+- Kiểm kê logo, màu sắc, font, ảnh, component và quy tắc đã có trước khi đề xuất thay đổi.
+- Nếu bản sắc thương hiệu đã được xác định, hãy giữ nguyên; chỉ đề xuất rebrand khi người dùng yêu cầu.
+- Không vẽ lại, chỉnh sửa hoặc thay logo chính thức nếu chưa được yêu cầu.
+- Không tự tạo số liệu, chứng nhận, lịch sử thương hiệu hoặc tuyên bố về publisher/license.
+- Không chọn màu, hiệu ứng hay mockup chỉ vì đang là xu hướng.
 
-## Output
+## Quy trình
+
+1. Tóm tắt loại sản phẩm, người dùng, mục tiêu và ràng buộc trong brief.
+2. Kiểm kê tài sản thương hiệu và giao diện hiện có; ghi rõ những gì cần giữ.
+3. Chọn một hướng cảm xúc dựa trên brief và giải thích điều gì tạo niềm tin với người dùng.
+4. Định nghĩa màu theo vai trò, typography, icon và phong cách hình ảnh. Ghi giá trị/token khi có đủ căn cứ.
+5. Khi áp dụng vào UI, kiểm tra contrast, khả năng đọc, responsive, states và reduced motion.
+6. Hoàn thành Taste Gate hiện hành; chỉ bắt đầu code khi verdict là `PASS_TO_CODE`.
+
+## Output trước khi code
+
+Xuất một bản tổng hợp duy nhất. Không lặp lại các template output khác nhau.
 
 ```text
-BRAND_READ: ...
-COLOR_SYSTEM: ...
-TYPE_SYSTEM: ...
-IMAGE_STYLE: ...
-UI_APPLICATION: ...
-DO_NOT_USE: ...
+DESIGN_READ: loại sản phẩm / người dùng mục tiêu / ý định / ràng buộc
+PRIMARY_ACTION: hành động chính cần nổi bật
+CONTENT_HIERARCHY: thứ tự ưu tiên nội dung
+BRAND_READ: hiện trạng, bằng chứng, hướng cảm xúc và lý do
+KEEP: logo, màu, font, component hoặc quy tắc phải giữ
+COLOR_SYSTEM: vai trò và giá trị màu; contrast cần xác minh
+TYPE_SYSTEM: font hiện có, phân cấp và cách sử dụng
+IMAGE_STYLE: phong cách ảnh/minh họa/icon; nguồn tài sản được phép
+UI_APPLICATION: bố cục, component, responsive, a11y và trạng thái
+DIALS: DESIGN_VARIANCE / MOTION_INTENSITY / VISUAL_DENSITY (1–10)
+DO_NOT_USE: lựa chọn không phù hợp với brief hoặc bản sắc thương hiệu
+ANTI_SLOP_RISKS: rủi ro cụ thể và cách tránh
+VERDICT: PASS_TO_CODE | NEEDS_MORE_BRIEF
 ```
 
-## Với listing Marketplace / devtool
+Ba dials phải nhất quán với [Taste Skill](../taste-skill/SKILL.md); không mặc định tăng motion hoặc variance khi brief không yêu cầu.
 
-Ưu tiên rõ ràng, đáng tin, thực tế — screenshot thật, changelog rõ, không quá “startup giả”. Bằng chứng thật (repo, license, publisher) mạnh hơn mockup bóng bẩy.
+## Marketplace / devtool
 
-## Quy trình bắt buộc
-
-1. Đọc brief và inventory hiện có.
-2. Xác định người dùng thật, không thiết kế theo gu mơ hồ.
-3. Chọn cảm giác thương hiệu trước khi chọn màu/component.
-4. Đặt ba biến: `DESIGN_VARIANCE`, `MOTION_INTENSITY`, `VISUAL_DENSITY`.
-5. Chỉ dùng hiệu ứng nếu nó giúp người dùng hiểu hoặc thao tác tốt hơn.
-6. Thiết kế mobile-first, sau đó mới mở rộng desktop.
-7. Trả về PASS/FAIL rõ ràng trước khi code.
+Ưu tiên sự rõ ràng, đáng tin và thực tế. Dùng screenshot thật và changelog khi có; bằng chứng về repo, license hoặc publisher có giá trị hơn mockup bóng bẩy. Không tạo bằng chứng hay thông tin còn thiếu.
 
 ## Anti-slop mặc định
 
-Không mặc định dùng:
+Tránh các lựa chọn sau nếu brief không đưa ra lý do rõ ràng:
 
 - gradient tím/xanh kiểu AI SaaS
-- hero căn giữa + subtitle + 2 CTA + mockup lơ lửng
-- 3 feature card ngang giống nhau
-- glassmorphism toàn bộ giao diện
-- font Inter/slate mặc định khi không có lý do
-- icon/emoji lộn xộn
-- animation vô hạn gây phân tâm
+- hero căn giữa, hai CTA và mockup lơ lửng
+- hàng ba feature card giống nhau
+- glassmorphism toàn trang
+- font Inter/slate mặc định khi không có căn cứ
+- icon hoặc emoji không nhất quán
+- animation lặp gây phân tâm hoặc không giúp thao tác
 
-## Output trước khi làm
+## Sau khi implement
 
-```text
-DESIGN_READ: ...
-DIALS: variance/motion/density = ...
-PLAN: ...
-ANTI_SLOP_RISKS: ...
-VERDICT: PASS_TO_CODE hoặc NEEDS_BRIEF
-```
+Đánh giá UI bằng [UI Review Skill](../ui-review-skill/SKILL.md). Chỉ đưa ra điểm số dựa trên kiểm tra có bằng chứng; ghi rõ các mục chưa thể xác minh.

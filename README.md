@@ -117,6 +117,10 @@ Após importar a planilha, inicie frontend e API juntos:
 npm run dev
 ```
 
+Se precisar usar outra porta do Vite, informe-a no mesmo comando, por exemplo
+`npm run dev -- --port 5174`; a origem autorizada da API será ajustada para essa porta.
+Para um host diferente de `127.0.0.1`, configure `APP_ORIGIN` com a origem exata usada no navegador.
+
 O Vite não monitora arquivos MP4, pois editores podem bloqueá-los no Windows.
 Após alterar um vídeo, recarregue a página manualmente.
 
