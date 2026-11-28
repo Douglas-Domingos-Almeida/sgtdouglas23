@@ -1787,6 +1787,301 @@ function initVideoRegistration() {
   });
 }
 
+async function readPhotoResponse(response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    if (response.status === 404) {
+      throw new Error('A API de fotos não foi encontrada. Reinicie o projeto com npm run dev.');
+    }
+    throw new Error(`A API retornou uma resposta inesperada (HTTP ${response.status}). Verifique a galeria antes de tentar novamente.`);
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(`A API retornou dados inválidos (HTTP ${response.status}). Verifique a galeria antes de tentar novamente.`);
+  }
+  if (!response.ok) throw new Error(result?.message || `A API respondeu com o status ${response.status}.`);
+  return result;
+}
+
+function initPhotoRegistration() {
+  const form = document.getElementById('photoRegistrationForm');
+  if (!form) return;
+  const page = form.closest('[data-view="cadastro-foto"]');
+  const status = form.querySelector('[role="status"]');
+  const fileInput = form.elements.namedItem('file');
+  const submit = form.querySelector('[data-photo-submit]');
+  const heading = page.querySelector('[data-photo-form-heading]');
+  const help = page.querySelector('#photo-file-help');
+  const list = page.querySelector('[data-photo-list]');
+  const listStatus = page.querySelector('[data-photo-list-status]');
+  const retry = page.querySelector('[data-photo-list-retry]');
+  const dialog = page.querySelector('.photo-manager__dialog');
+  const deleteDescription = dialog.querySelector('[data-photo-delete-description]');
+  const deleteStatus = dialog.querySelector('[data-photo-delete-status]');
+  const deleteConfirm = dialog.querySelector('[data-photo-delete-confirm]');
+  const deleteCancel = dialog.querySelector('[data-photo-delete-cancel]');
+  let editing = null;
+  let deleting = null;
+  let busy = false;
+  let listRequest = 0;
+
+  function resetForm() {
+    editing = null;
+    form.reset();
+    fileInput.required = true;
+    submit.textContent = 'Adicionar à galeria';
+    heading.textContent = 'Adicione uma foto à galeria:';
+    help.textContent = 'JPG, PNG ou WEBP, até 2 MB. A foto será pública na galeria.';
+  }
+
+  function reloadAfterChange(message) {
+    try {
+      sessionStorage.setItem('uca-photo-management-result', message);
+    } catch (error) {
+      console.warn('Não foi possível preservar a mensagem de confirmação.', error);
+    }
+    window.location.reload();
+  }
+
+  function renderPhotos(photos) {
+    list.replaceChildren();
+    for (const photo of photos) {
+      if (!photo || typeof photo.id !== 'string' || typeof photo.event !== 'string'
+        || typeof photo.date !== 'string' || typeof photo.image !== 'string'
+        || (photo.entity !== undefined && typeof photo.entity !== 'string')
+        || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photo.image)) {
+        throw new Error('A lista contém dados de fotografia inválidos.');
+      }
+      const item = document.createElement('li');
+      item.className = 'photo-manager__item';
+      const image = document.createElement('img');
+      image.src = photo.image;
+      image.alt = '';
+      image.loading = 'lazy';
+      const details = document.createElement('div');
+      details.className = 'photo-manager__details';
+      const name = document.createElement('h3');
+      name.textContent = photo.entity || 'Entidade não informada';
+      const event = document.createElement('p');
+      event.textContent = photo.event;
+      const date = document.createElement('p');
+      date.textContent = `Ano: ${photo.date.slice(0, 4)}`;
+      details.append(name, event, date);
+      const actions = document.createElement('div');
+      actions.className = 'photo-manager__actions';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'button button--secondary';
+      edit.textContent = 'Editar';
+      edit.setAttribute('aria-label', `Editar fotografia de ${photo.entity || 'entidade não informada'}: ${photo.event}`);
+      edit.addEventListener('click', () => {
+        editing = photo;
+        form.reset();
+        form.elements.namedItem('entity').value = photo.entity || '';
+        form.elements.namedItem('event').value = photo.event;
+        form.elements.namedItem('date').value = photo.date.slice(0, 4);
+        fileInput.required = false;
+        submit.textContent = 'Salvar alterações';
+        heading.textContent = 'Editar fotografia:';
+        help.textContent = 'Selecione uma nova imagem para substituí-la ou deixe o campo vazio para manter a atual.';
+        status.textContent = '';
+        form.elements.namedItem('entity').focus();
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'button button--secondary';
+      remove.textContent = 'Excluir';
+      remove.setAttribute('aria-label', `Excluir fotografia de ${photo.entity || 'entidade não informada'}: ${photo.event}`);
+      remove.addEventListener('click', () => {
+        deleting = photo;
+        deleteDescription.textContent = `Excluir a fotografia de ${photo.entity || 'entidade não informada'} — ${photo.event} (${photo.date.slice(0, 4)})? Esta ação não pode ser desfeita.`;
+        deleteStatus.textContent = '';
+        dialog.showModal();
+        deleteCancel.focus();
+      });
+      actions.append(edit, remove);
+      item.append(image, details, actions);
+      list.append(item);
+    }
+    listStatus.textContent = photos.length ? '' : 'Nenhuma fotografia cadastrada. Adicione a primeira usando o formulário acima.';
+  }
+
+  async function loadPhotoList() {
+    const requestId = ++listRequest;
+    listStatus.textContent = 'Carregando fotografias...';
+    retry.hidden = true;
+    try {
+      if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
+      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/fotos'), {
+        headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      const photos = await readPhotoResponse(response);
+      if (!Array.isArray(photos)) throw new Error('A lista de fotografias recebida é inválida.');
+      if (requestId !== listRequest) return false;
+      renderPhotos(photos);
+      return true;
+    } catch (error) {
+      console.error('Não foi possível carregar as fotografias cadastradas.', error);
+      if (requestId !== listRequest) return false;
+      list.replaceChildren();
+      listStatus.textContent = `Não foi possível carregar as fotografias: ${error.message}`;
+      retry.hidden = false;
+      return false;
+    }
+  }
+
+  retry.addEventListener('click', loadPhotoList);
+  deleteCancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
+  dialog.addEventListener('close', () => { deleting = null; });
+  deleteConfirm.addEventListener('click', async () => {
+    if (!deleting || busy) return;
+    busy = true;
+    deleteConfirm.disabled = true;
+    deleteCancel.disabled = true;
+    deleteStatus.textContent = 'Excluindo fotografia...';
+    let committed = false;
+    try {
+      const response = await window.UcaAdminAuth.request(
+        window.UcaAdminAuth.apiUrl(`/fotos/${encodeURIComponent(deleting.id)}`), { method: 'DELETE' }
+      );
+      await readPhotoResponse(response);
+      committed = true;
+      reloadAfterChange('Fotografia excluída da galeria.');
+    } catch (error) {
+      console.error('Não foi possível excluir a fotografia.', error);
+      deleteStatus.textContent = `Não foi possível excluir a fotografia: ${error.message}`;
+    } finally {
+      if (!committed) {
+        busy = false;
+        deleteConfirm.disabled = false;
+        deleteCancel.disabled = false;
+      }
+    }
+  });
+
+  try {
+    const message = sessionStorage.getItem('uca-photo-management-result');
+    if (message) {
+      status.textContent = message;
+      sessionStorage.removeItem('uca-photo-management-result');
+    }
+  } catch (error) {
+    console.warn('Não foi possível recuperar a mensagem de confirmação.', error);
+  }
+  function loadPhotoListForRoute() {
+    if (window.location.hash === '#cadastro-foto') loadPhotoList();
+  }
+  window.addEventListener('hashchange', loadPhotoListForRoute);
+  loadPhotoListForRoute();
+
+  form.addEventListener('input', () => { status.textContent = ''; });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!form.reportValidity()) return;
+    const file = fileInput.files?.[0];
+    if ((!editing && !file) || (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+      || !file.size || file.size > 2 * 1024 * 1024))) {
+      status.textContent = 'Selecione uma foto JPG, PNG ou WEBP de até 2 MB.';
+      fileInput.focus();
+      return;
+    }
+
+    busy = true;
+    const controls = [...form.querySelectorAll('input, textarea, button'), ...list.querySelectorAll('button')];
+    const disabledStates = controls.map((control) => control.disabled);
+    controls.forEach((control) => { control.disabled = true; });
+    status.textContent = 'Salvando foto...';
+    let committed = false;
+    try {
+      const image = file ? await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener('load', () => {
+          if (typeof reader.result !== 'string') {
+            reject(new Error('Não foi possível processar a foto.'));
+            return;
+          }
+          resolve(reader.result);
+        }, { once: true });
+        reader.addEventListener('error', () => reject(new Error('Não foi possível ler a foto.')), { once: true });
+        reader.readAsDataURL(file);
+      }) : undefined;
+      if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
+      const url = editing ? `/fotos/${encodeURIComponent(editing.id)}` : '/fotos';
+      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl(url), {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          entity: form.elements.namedItem('entity').value,
+          event: form.elements.namedItem('event').value,
+          date: form.elements.namedItem('date').value,
+          image
+        })
+      });
+      const result = await readPhotoResponse(response);
+      if (editing) {
+        committed = true;
+        reloadAfterChange('Alterações salvas na galeria.');
+        return;
+      }
+      const update = { photo: result, updated: false };
+      window.dispatchEvent(new CustomEvent('uca-photo-added', { detail: update }));
+      resetForm();
+      const listUpdated = await loadPhotoList();
+      status.textContent = update.updated && listUpdated
+        ? 'Foto salva e adicionada à galeria.'
+        : 'Foto salva, mas não foi possível atualizar a galeria ou a lista. Recarregue a página.';
+    } catch (error) {
+      console.error('Não foi possível salvar a foto.', error);
+      status.textContent = `Não foi possível salvar a foto: ${error.message}`;
+    } finally {
+      if (!committed) {
+        busy = false;
+        controls.forEach((control, index) => { control.disabled = disabledStates[index]; });
+      }
+    }
+  });
+
+  form.querySelector('[data-photo-registration-cancel]').addEventListener('click', () => {
+    const wasEditing = Boolean(editing);
+    resetForm();
+    status.textContent = '';
+    if (wasEditing) {
+      submit.focus();
+    } else {
+      window.location.hash = 'home';
+    }
+  });
+}
+
+function renderGalleryEntity(element, name) {
+  element.hidden = !name.trim();
+  if (element.hidden) return;
+  const parts = name.match(/^(.*?)\s*(\([^()]*\))$/);
+  const strong = document.createElement('strong');
+  strong.textContent = parts ? parts[1] : name;
+  const suffix = parts ? ` ${parts[2].replace(/^\(categoria\b/i, '(categoria')}` : '';
+  element.replaceChildren(strong, document.createTextNode(suffix));
+}
+
+function getGalleryHighlight(card) {
+  if (card.dataset.photoId !== '415cc65e-1302-4e45-8fa7-a2a6235d0e6e' || card.dataset.date !== '2026') return null;
+  const person = card.dataset.entity.match(/^(.*?)\s*\((categoria 45 anos)\)$/i);
+  const event = card.dataset.event.match(/^Campeão dos (\d[\d.]*m e \d[\d.]*m) de Marcha Atlética no (18º Troféu Brasil de Atletismo Máster) e (Campeonato Catarinense Master)\.$/i);
+  if (!person || !event) return null;
+  return {
+    entity: `${person[1]} | ${person[2]}`.toLocaleUpperCase('pt-BR'),
+    title: 'CAMPEÃO NA MARCHA ATLÉTICA',
+    distances: event[1].replace(/(\d)m\b/g, '$1 m'),
+    competition: event[2].replace(/Máster/i, 'Master'),
+    championship: `E ${event[3]}`
+  };
+}
+
 function initGalleryCarousel() {
   const stage = document.querySelector('[data-gallery-carousel]');
   const track = stage?.querySelector('[data-gallery-track]');
@@ -1797,21 +2092,26 @@ function initGalleryCarousel() {
   const cards = Array.from(set.children);
   const cardsViewport = stage.querySelector('[data-gallery-swipe]');
   const backgroundLayers = Array.from(stage.querySelectorAll('[data-gallery-background-layer]'));
-  const description = stage.querySelector('[data-gallery-description]');
+  const entity = stage.querySelector('[data-gallery-entity]');
+  const title = stage.querySelector('[data-gallery-title]');
+  const distances = stage.querySelector('[data-gallery-distances]');
+  const competitions = stage.querySelector('[data-gallery-competitions]');
+  const category = stage.querySelector('[data-gallery-category]');
+  const measureTitle = stage.querySelector('[data-gallery-measure-title]');
+  const measureYear = stage.querySelector('[data-gallery-measure-year]');
+  const copy = stage.querySelector('.card-marquee__copy');
   const status = stage.querySelector('[data-gallery-status]');
   const emptyMessage = stage.querySelector('[data-gallery-empty]');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const movementDuration = 1000;
+  const stripDuration = 600;
   const backgroundTransitionDuration = 520;
   const holdDuration = 1200;
-  const backgroundFadeStart = movementDuration - backgroundTransitionDuration;
-  const backgroundFadeOffset = backgroundFadeStart / movementDuration;
   let currentIndex = 0;
   let nextIndex = 0;
   let activeBackgroundIndex = Math.max(0, backgroundLayers.findIndex((layer) => layer.classList.contains('is-active')));
   let backgroundRequestId = 0;
   let activeCycle = null;
-  let cycleFrame = 0;
   let holdTimer = 0;
   let holdStartedAt = 0;
   let holdRemaining = holdDuration;
@@ -1826,14 +2126,6 @@ function initGalleryCarousel() {
   let isFocused = false;
   let isDragging = false;
   let shouldPlay = false;
-
-  if (cards.length === 0) {
-    if (emptyMessage) emptyMessage.hidden = false;
-    const copy = stage.querySelector('.card-marquee__copy');
-    if (copy) copy.hidden = true;
-    if (cardsViewport) cardsViewport.hidden = true;
-    return;
-  }
 
   function modulo(value, divisor) {
     return ((value % divisor) + divisor) % divisor;
@@ -1851,7 +2143,7 @@ function initGalleryCarousel() {
         };
         const onError = () => {
           image.removeEventListener('load', onLoad);
-          reject(new Error(`Falha ao carregar ${image.currentSrc || image.src}`));
+          reject(new Error('Falha ao carregar a imagem da galeria.'));
         };
         image.addEventListener('load', onLoad, { once: true });
         image.addEventListener('error', onError, { once: true });
@@ -1859,7 +2151,7 @@ function initGalleryCarousel() {
 
     return loaded.then(() => {
       if (image.naturalWidth === 0) {
-        throw new Error(`Falha ao carregar ${image.currentSrc || image.src}`);
+        throw new Error('Falha ao carregar a imagem da galeria.');
       }
       return typeof image.decode === 'function' ? image.decode() : undefined;
     });
@@ -1950,9 +2242,36 @@ function initGalleryCarousel() {
   function setCurrentCard(index) {
     currentIndex = modulo(index, cards.length);
     const image = cards[currentIndex].querySelector('img');
-    const number = String(currentIndex + 1).padStart(2, '0');
-
-    if (description) description.textContent = image?.alt || `Fotografia ${number} da galeria UCA`;
+    const [year, month, day] = cards[currentIndex].dataset.date.split('-');
+    const event = cards[currentIndex].dataset.event;
+    const formattedDate = month && day ? `${day}/${month}/${year}` : year;
+    const highlight = getGalleryHighlight(cards[currentIndex]);
+    copy?.classList.toggle('is-athlete-highlight', Boolean(highlight));
+    if (entity) {
+      if (highlight) {
+        entity.hidden = false;
+        entity.textContent = highlight.entity;
+      } else {
+        renderGalleryEntity(entity, cards[currentIndex].dataset.entity || '');
+      }
+    }
+    if (title) title.textContent = highlight ? highlight.title : event;
+    if (distances) {
+      distances.hidden = !highlight;
+      distances.textContent = highlight ? highlight.distances : '';
+    }
+    if (competitions) {
+      competitions.hidden = !highlight;
+      if (highlight) {
+        competitions.replaceChildren(document.createTextNode(highlight.competition), document.createElement('br'),
+          document.createTextNode(highlight.championship));
+      } else {
+        competitions.replaceChildren();
+      }
+    }
+    if (category) category.textContent = highlight ? year : month && day ? formattedDate : `Ano de ${year}`;
+    if (measureTitle) measureTitle.textContent = event;
+    if (measureYear) measureYear.textContent = formattedDate;
     if (image) updateImageStatus(image);
     cards.forEach((card, index) => {
       const isCurrent = index === currentIndex;
@@ -1975,6 +2294,37 @@ function initGalleryCarousel() {
       startCycle(pendingIndex);
       return;
     }
+    if (cardsViewport) {
+      const card = cards[nextIndex];
+      const offset = card.getBoundingClientRect().left - cardsViewport.getBoundingClientRect().left;
+      if (Math.abs(offset) > 1 || set.firstElementChild !== card) {
+        const animation = set.animate([
+          { transform: 'translate3d(0, 0, 0)' },
+          { transform: `translate3d(${-offset}px, 0, 0)` }
+        ], { duration: stripDuration, easing: 'ease-in-out', fill: 'forwards' });
+        const cycle = { index: nextIndex, card, animation, phase: 'positioning' };
+        activeCycle = cycle;
+        animation.onfinish = () => {
+          if (activeCycle !== cycle) return;
+          animation.onfinish = null;
+          animation.cancel();
+          window.clearTimeout(scrollTimer);
+          programmaticScrollIndex = cycle.index;
+          while (set.firstElementChild && set.firstElementChild !== card) {
+            set.append(set.firstElementChild);
+          }
+          cardsViewport.scrollLeft = 0;
+          window.clearTimeout(programmaticScrollTimer);
+          programmaticScrollTimer = window.setTimeout(() => {
+            programmaticScrollIndex = null;
+          }, 100);
+          activeCycle = null;
+          holdRemaining = holdDuration;
+          resumeHold();
+        };
+        return;
+      }
+    }
     if (holdRemaining <= 0) {
       startCycle(nextIndex);
       return;
@@ -1994,11 +2344,6 @@ function initGalleryCarousel() {
     pendingIndex = null;
     pauseHold();
 
-    if (cycleFrame) {
-      window.cancelAnimationFrame(cycleFrame);
-      cycleFrame = 0;
-    }
-
     const cycle = activeCycle;
     if (!cycle) {
       resetBackgroundLayers();
@@ -2007,57 +2352,18 @@ function initGalleryCarousel() {
     activeCycle = null;
     cycle.animation.onfinish = null;
     cycle.animation.cancel();
-    cycle.fadeAnimation?.cancel();
-    cycle.stripAnimation?.cancel();
+    cycle.effects?.forEach((effect) => effect.cancel());
     set.style.transform = '';
-    cycle.element.remove();
+    cycle.element?.remove();
     cycle.card.classList.remove('is-in-motion');
 
-    if (commitTransition && cycle.fadeStarted && cycle.needsBackground) {
-      cycle.previousLayer?.classList.remove('is-active');
-      cycle.nextLayer.classList.add('is-active');
-      activeBackgroundIndex = cycle.backgroundIndex;
-      setCurrentCard(cycle.index);
-    } else {
-      resetBackgroundLayers();
+    if (commitTransition && cycle.phase === 'slide') {
+      rotateCards(cycle);
     }
+    resetBackgroundLayers();
   }
 
-  function beginCycleFade(cycle) {
-    if (activeCycle !== cycle || cycle.fadeStarted) return;
-    cycle.fadeStarted = true;
-    if (cycle.needsBackground) cycle.nextLayer.classList.add('is-active');
-    setCurrentCard(cycle.index);
-
-    window.requestAnimationFrame(() => {
-      if (activeCycle !== cycle) return;
-      const transition = cycle.nextLayer?.getAnimations()
-        .find((animation) => animation.transitionProperty === 'opacity');
-      if (transition && !shouldPlay) transition.pause();
-    });
-  }
-
-  function watchCycle() {
-    if (!activeCycle || !shouldPlay) return;
-    if (Number(activeCycle.animation.currentTime) >= backgroundFadeStart) {
-      beginCycleFade(activeCycle);
-    }
-    cycleFrame = window.requestAnimationFrame(watchCycle);
-  }
-
-  function finishCycle(cycle) {
-    if (activeCycle !== cycle) return;
-    if (!cycle.fadeStarted) beginCycleFade(cycle);
-
-    if (cycle.needsBackground) {
-      cycle.previousLayer?.classList.remove('is-active');
-      cycle.nextLayer.classList.add('is-active');
-      activeBackgroundIndex = cycle.backgroundIndex;
-    }
-
-    cycle.animation.onfinish = null;
-    cycle.fadeAnimation?.cancel();
-    cycle.stripAnimation?.cancel();
+  function rotateCards(cycle) {
     window.clearTimeout(scrollTimer);
     programmaticScrollIndex = cycle.index;
     while (set.firstElementChild && set.firstElementChild !== cycle.card) {
@@ -2066,22 +2372,48 @@ function initGalleryCarousel() {
     set.append(cycle.card);
     set.style.transform = '';
     if (cardsViewport) cardsViewport.scrollLeft = 0;
-    cycle.element.remove();
-    cycle.card.classList.remove('is-in-motion');
-    activeCycle = null;
-    if (cycleFrame) {
-      window.cancelAnimationFrame(cycleFrame);
-      cycleFrame = 0;
-    }
-
-    nextIndex = modulo(cycle.index + 1, cards.length);
-    pendingIndex = null;
-    holdRemaining = holdDuration;
     window.clearTimeout(programmaticScrollTimer);
     programmaticScrollTimer = window.setTimeout(() => {
       programmaticScrollIndex = null;
     }, 100);
+  }
+
+  function finishCycle(cycle) {
+    if (activeCycle !== cycle) return;
+    cycle.animation.onfinish = null;
+    cycle.animation.cancel();
+    rotateCards(cycle);
+    cycle.card.classList.remove('is-in-motion');
+    activeCycle = null;
+    nextIndex = modulo(cycle.index + 1, cards.length);
+    pendingIndex = null;
+    holdRemaining = holdDuration;
     resumeHold();
+  }
+
+  function finishExpansion(cycle) {
+    if (activeCycle !== cycle) return;
+    if (cycle.needsBackground) {
+      stage.classList.add('is-resetting');
+      cycle.previousLayer?.classList.remove('is-active');
+      cycle.nextLayer.classList.add('is-active');
+      activeBackgroundIndex = cycle.backgroundIndex;
+      void stage.offsetWidth;
+      stage.classList.remove('is-resetting');
+    }
+    setCurrentCard(cycle.index);
+    cycle.animation.onfinish = null;
+    cycle.animation.cancel();
+    cycle.effects.forEach((effect) => effect.cancel());
+    cycle.element.remove();
+    cycle.phase = 'slide';
+    cycle.effects = [];
+    cycle.animation = set.animate([
+      { transform: 'translate3d(0, 0, 0)' },
+      { transform: `translate3d(${-cycle.cardStep}px, 0, 0)` }
+    ], { duration: stripDuration, easing: 'ease-in-out', fill: 'forwards' });
+    cycle.animation.onfinish = () => finishCycle(cycle);
+    if (!shouldPlay) cycle.animation.pause();
   }
 
   async function startCycle(index) {
@@ -2147,11 +2479,11 @@ function initGalleryCarousel() {
       && cardRect.bottom > viewportRect.top
       && cardRect.top < viewportRect.bottom;
     const startX = visible
-      ? cardRect.left - stageRect.left
-      : viewportRect.right - stageRect.left;
+      ? cardRect.left - stageRect.left - stage.clientLeft
+      : viewportRect.right - stageRect.left - stage.clientLeft;
     const startY = visible
-      ? cardRect.top - stageRect.top
-      : (cards[0].getBoundingClientRect().top - stageRect.top);
+      ? cardRect.top - stageRect.top - stage.clientTop
+      : (cards[0].getBoundingClientRect().top - stageRect.top - stage.clientTop);
     const width = cardRect.width || cards[0].getBoundingClientRect().width;
     const height = cardRect.height || cards[0].getBoundingClientRect().height;
     if (width <= 0 || height <= 0 || stageRect.width <= 0 || stageRect.height <= 0) {
@@ -2178,126 +2510,78 @@ function initGalleryCarousel() {
     moveImage.src = source;
     moveImage.alt = '';
     moveImage.draggable = false;
-    moveElement.append(moveImage);
+    const moveShade = document.createElement('span');
+    moveShade.className = 'card-marquee__zoom-shade';
+    moveElement.append(moveImage, moveShade);
     stage.insertBefore(moveElement, stage.querySelector('.card-marquee__scrim'));
     card.classList.add('is-in-motion');
-    const stripShift = cardStep;
-    const stripKeyframes = [
-      {
-        offset: 0,
-        transform: 'translate3d(0, 0, 0)',
-        easing: 'cubic-bezier(0.4, 0, 0.75, 1)'
-      },
-      {
-        offset: 0.48,
-        transform: `translate3d(${-stripShift * 0.2}px, 0, 0)`,
-        easing: 'cubic-bezier(0.62, 0.01, 0.9, 0.32)'
-      },
-      {
-        offset: 1,
-        transform: `translate3d(${-stripShift}px, 0, 0)`
-      }
-    ];
-    const stripAnimation = stripShift > 0
-      ? set.animate(stripKeyframes, {
-        duration: movementDuration,
-        easing: 'linear',
-        fill: 'forwards'
-      })
-      : null;
-
-    const fullScale = Math.min(stageRect.width / width, stageRect.height / height);
-    const fullWidth = width * fullScale;
-    const fullHeight = height * fullScale;
-    const fullX = (stageRect.width - fullWidth) / 2 - startX;
-    const fullY = (stageRect.height - fullHeight) / 2 - startY;
     const activeCardKeyframes = [
       {
-        offset: 0,
-        transform: 'translate3d(0, 0, 0) scale(1)',
-        borderRadius: cardStyle.borderRadius,
-        filter: 'brightness(1) saturate(1)',
-        easing: 'cubic-bezier(0.4, 0, 0.75, 1)'
+        left: `${startX}px`,
+        top: `${startY}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+        borderRadius: cardStyle.borderRadius
       },
       {
-        offset: 0.48,
-        transform: `translate3d(${-stripShift * 0.2}px, 0, 0) scale(1)`,
-        borderRadius: cardStyle.borderRadius,
-        filter: 'brightness(1) saturate(1)',
-        easing: 'cubic-bezier(0.62, 0.01, 0.9, 0.32)'
-      },
-      {
-        offset: backgroundFadeOffset,
-        transform: `translate3d(${-stripShift * 0.35}px, 0, 0) scale(1.035)`,
-        borderRadius: cardStyle.borderRadius,
-        filter: 'brightness(1) saturate(1)',
-        easing: 'cubic-bezier(0.65, 0, 0.9, 0.35)'
-      },
-      {
-        offset: 0.82,
-        transform: `translate3d(${fullX}px, ${fullY}px, 0) scale(${fullScale})`,
-        borderRadius: window.getComputedStyle(stage).borderRadius,
-        filter: 'brightness(0.88) saturate(0.96)',
-        easing: 'linear'
-      },
-      {
-        offset: 1,
-        transform: `translate3d(${fullX}px, ${fullY}px, 0) scale(${fullScale})`,
-        borderRadius: window.getComputedStyle(stage).borderRadius,
-        filter: 'brightness(0.88) saturate(0.96)'
+        left: '0px',
+        top: '0px',
+        width: `${stage.clientWidth}px`,
+        height: `${stage.clientHeight}px`,
+        borderRadius: '0px'
       }
     ];
     const animation = moveElement.animate(activeCardKeyframes, {
       duration: movementDuration,
-      easing: 'linear',
+      easing: 'ease-in-out',
       fill: 'forwards'
     });
-    const fadeAnimation = moveImage.animate([
-      { offset: 0, opacity: 1 },
-      { offset: backgroundFadeOffset, opacity: 1 },
-      { offset: 1, opacity: 0 }
-    ], {
-      duration: movementDuration,
-      easing: 'linear',
-      fill: 'forwards'
-    });
+    const effects = [
+      moveImage.animate([
+        { filter: 'brightness(1) saturate(1)' },
+        { filter: 'brightness(0.88) saturate(0.96)' }
+      ], { duration: movementDuration, easing: 'ease-in-out', fill: 'forwards' }),
+      moveShade.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: movementDuration,
+        easing: 'ease-in-out',
+        fill: 'forwards'
+      })
+    ];
     const sequenceTime = document.timeline.currentTime;
     if (sequenceTime !== null) {
-      if (stripAnimation) stripAnimation.startTime = sequenceTime;
       animation.startTime = sequenceTime;
-      fadeAnimation.startTime = sequenceTime;
+      effects.forEach((effect) => { effect.startTime = sequenceTime; });
     }
 
     const cycle = {
       index: cycleIndex,
       card,
+      cardStep,
       element: moveElement,
       animation,
-      fadeAnimation,
-      stripAnimation,
+      effects,
       previousLayer,
       nextLayer,
       backgroundIndex,
       needsBackground,
-      fadeStarted: false
+      phase: 'expansion'
     };
     activeCycle = cycle;
-    animation.onfinish = () => finishCycle(cycle);
-    watchCycle();
+    animation.onfinish = () => finishExpansion(cycle);
   }
 
   function measureCarousel() {
     if (!cardsViewport) return;
 
     const interruptedIndex = activeCycle?.index ?? pendingIndex;
-    const interruptedAfterFade = Boolean(activeCycle?.fadeStarted);
+    const interruptedAfterExpansion = activeCycle?.phase === 'slide';
     if (activeCycle || isPreparing) {
-      cancelCurrentCycle(interruptedAfterFade);
+      cancelCurrentCycle(interruptedAfterExpansion);
       if (interruptedIndex !== null) {
-        nextIndex = interruptedAfterFade
+        nextIndex = interruptedAfterExpansion
           ? modulo(interruptedIndex + 1, cards.length)
           : interruptedIndex;
-        holdRemaining = 0;
+        holdRemaining = holdDuration;
       }
     }
 
@@ -2315,13 +2599,14 @@ function initGalleryCarousel() {
     applyPlaybackState();
   }
 
-  cards.forEach((card) => {
+  function watchCardImage(card) {
     const image = card.querySelector('img');
     if (!image) return;
     image.addEventListener('error', () => {
       if (card.classList.contains('is-current')) updateImageStatus(image);
     });
-  });
+  }
+  cards.forEach(watchCardImage);
 
   function scrollCardIntoView(index) {
     if (!cardsViewport) return;
@@ -2440,8 +2725,8 @@ function initGalleryCarousel() {
     if (motionPreference.matches) {
       const cycle = activeCycle;
       const pending = cycle?.index ?? pendingIndex;
-      cancelCurrentCycle(Boolean(cycle?.fadeStarted));
-      if (cycle?.fadeStarted) {
+      cancelCurrentCycle(cycle?.phase === 'slide');
+      if (cycle?.phase === 'slide') {
         currentIndex = cycle.index;
         setCurrentCard(cycle.index);
         updateGalleryBackground(cards[cycle.index].querySelector('img'), false);
@@ -2471,26 +2756,10 @@ function initGalleryCarousel() {
     if (activeCycle) {
       if (shouldPlay) {
         activeCycle.animation.play();
-        activeCycle.fadeAnimation?.play();
-        activeCycle.stripAnimation?.play();
-        if (!cycleFrame) watchCycle();
+        activeCycle.effects?.forEach((effect) => effect.play());
       } else {
         activeCycle.animation.pause();
-        activeCycle.fadeAnimation?.pause();
-        activeCycle.stripAnimation?.pause();
-        if (cycleFrame) {
-          window.cancelAnimationFrame(cycleFrame);
-          cycleFrame = 0;
-        }
-      }
-
-      if (activeCycle.fadeStarted && activeCycle.needsBackground) {
-        const transition = activeCycle.nextLayer.getAnimations()
-          .find((animation) => animation.transitionProperty === 'opacity');
-        if (transition) {
-          if (shouldPlay) transition.play();
-          else transition.pause();
-        }
+        activeCycle.effects?.forEach((effect) => effect.pause());
       }
       return;
     }
@@ -2522,13 +2791,91 @@ function initGalleryCarousel() {
     motionPreference.addListener(syncMotionPreference);
   }
 
-  setCurrentCard(0);
-  updateGalleryBackground(cards[0].querySelector('img'), false);
+  const knownPhotoIds = new Set();
+  function addPhoto(photo) {
+    if (!photo || typeof photo.id !== 'string' || typeof photo.event !== 'string'
+      || (photo.entity !== undefined && typeof photo.entity !== 'string')
+      || !photo.event.trim() || typeof photo.date !== 'string'
+      || !/^\d{4}(?:-\d{2}-\d{2})?$/.test(photo.date)
+      || typeof photo.image !== 'string'
+      || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photo.image)) {
+      throw new Error('A galeria recebeu dados de foto inválidos.');
+    }
+    if (knownPhotoIds.has(photo.id)) return;
+    knownPhotoIds.add(photo.id);
+    const card = document.createElement('li');
+    card.className = 'card-marquee__card';
+    card.dataset.photoId = photo.id;
+    card.dataset.entity = photo.entity || '';
+    card.dataset.event = photo.event;
+    card.dataset.date = photo.date;
+    const image = document.createElement('img');
+    image.src = photo.image;
+    image.alt = `Fotografia do evento ${photo.event}`;
+    image.draggable = false;
+    card.append(image);
+    set.append(card);
+    cards.push(card);
+    watchCardImage(card);
+    if (emptyMessage) emptyMessage.hidden = true;
+    if (copy) copy.hidden = false;
+    if (cardsViewport) cardsViewport.hidden = false;
+    if (cards.length === 1) {
+      setCurrentCard(0);
+      updateGalleryBackground(image, false);
+      measureCarousel();
+    }
+    applyPlaybackState();
+  }
+
+  window.addEventListener('uca-photo-added', (event) => {
+    try {
+      addPhoto(event.detail.photo);
+      event.detail.updated = true;
+    } catch (error) {
+      console.error('Não foi possível atualizar a galeria.', error);
+      if (emptyMessage && cards.length === 0) emptyMessage.textContent = 'Não foi possível atualizar a galeria. Recarregue a página.';
+      if (status && cards.length > 0) {
+        status.hidden = false;
+        status.textContent = 'Não foi possível atualizar a galeria. Recarregue a página.';
+      }
+    }
+  });
+
+  async function loadPhotos() {
+    try {
+      if (!window.UcaAdminAuth) throw new Error('O módulo de acesso não está disponível.');
+      const response = await window.UcaAdminAuth.request(window.UcaAdminAuth.apiUrl('/fotos'), {
+        headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (!response.ok) throw new Error(`A API respondeu com o status ${response.status}.`);
+      const photos = await response.json();
+      if (!Array.isArray(photos)) throw new Error('A lista de fotos recebida é inválida.');
+      photos.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      photos.forEach(addPhoto);
+      if (emptyMessage && cards.length === 0) {
+        emptyMessage.hidden = false;
+        emptyMessage.textContent = 'Nenhuma foto cadastrada nesta galeria.';
+      }
+    } catch (error) {
+      console.error('Não foi possível carregar as fotos da galeria.', error);
+      if (emptyMessage && cards.length === 0) {
+        emptyMessage.hidden = false;
+        emptyMessage.textContent = 'Não foi possível carregar as fotos. Verifique a conexão e recarregue a página.';
+      } else if (status) {
+        status.hidden = false;
+        status.textContent = 'Não foi possível carregar todas as fotos. Recarregue a página.';
+      }
+    }
+  }
+
   syncMotionPreference();
+  loadPhotos();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   initGalleryCarousel();
+  initPhotoRegistration();
   initTestimonialActions();
   initTestimonialDetail();
   initJuntosPodemosVideos();
@@ -3220,7 +3567,8 @@ document.addEventListener('DOMContentLoaded', () => {
       'cadastro-noticia',
       'cadastro-competicao',
       'cadastro-depoimento',
-      'cadastro-video'
+      'cadastro-video',
+      'cadastro-foto'
     ]);
 
     if (registrationRoutes.has(hash)) {

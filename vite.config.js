@@ -72,7 +72,8 @@ export default defineConfig(({ mode }) => {
               depoimentos: await store.list('depoimentos'),
               noticias: await store.list('noticias'),
               competicoes: await store.list('competicoes'),
-              videos: await store.list('videos')
+              videos: await store.list('videos'),
+              fotos: await store.list('fotos')
             };
             for (const asset of collectUploadedVideos(database.videos, getVideoStorageDirectory())) {
               this.emitFile({ type: 'asset', ...asset });

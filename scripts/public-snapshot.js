@@ -11,12 +11,13 @@ const fields = {
     'id', 'name', 'category', 'enrollmentStatus', 'expectedDate',
     'expectedEndDate', 'description', 'image'
   ],
-  videos: ['id', 'title', 'url', 'description', 'createdAt']
+  videos: ['id', 'title', 'url', 'description', 'createdAt'],
+  fotos: ['id', 'entity', 'event', 'date', 'image', 'createdAt']
 };
 
 export function createPublicSnapshot(database, today = new Date().toISOString().slice(0, 10)) {
   const result = {};
-  for (const collection of ['depoimentos', 'competicoes', 'noticias', 'videos']) {
+  for (const collection of ['depoimentos', 'competicoes', 'noticias', 'videos', 'fotos']) {
     if (!Array.isArray(database?.[collection])) {
       throw new Error(`A coleção ${collection} deve ser uma lista no banco de dados.`);
     }

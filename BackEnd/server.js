@@ -10,6 +10,7 @@ const { loadMysqlConfig } = require('./mysql-config');
 const { authenticateAssociado } = require('./associados-auth');
 const { validateAssociado, createAssociado } = require('./associados-registration');
 const { validateVideo, validateVideoDetails } = require('./video-validation');
+const { parseImageDataUrl } = require('./image-storage');
 const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
 
 const server = jsonServer.create();
@@ -456,6 +457,90 @@ server.post('/videos/upload', (request, response, next) => {
       }
     }
   });
+});
+
+server.use(async (request, response, next) => {
+  const match = request.path.match(/^\/fotos(?:\/([^/]+))?\/?$/);
+  if (!match) {
+    next();
+    return;
+  }
+  let id;
+  if (match[1] !== undefined) {
+    try {
+      id = decodeURIComponent(match[1]);
+    } catch {
+      response.status(400).json({ message: 'O identificador informado não é válido.' });
+      return;
+    }
+    if (!id || id.length > 191) {
+      response.status(400).json({ message: 'O identificador informado não é válido.' });
+      return;
+    }
+  }
+  response.setHeader('Cache-Control', 'no-store');
+  try {
+    if (request.method === 'GET' && id === undefined) {
+      const photos = await dataStore.list('fotos');
+      photos.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      response.json(photos.map(({ id, entity, event, date, image, createdAt }) => ({
+        id, entity, event, date, image, createdAt
+      })));
+      return;
+    }
+    if ((request.method === 'POST' && id === undefined) || (request.method === 'PUT' && id !== undefined)) {
+      const body = request.body;
+      if (!body || typeof body !== 'object' || Array.isArray(body)
+        || Object.keys(body).some((field) => !['entity', 'event', 'date', 'image'].includes(field))
+        || typeof body.entity !== 'string' || !body.entity.trim() || body.entity.length > 200
+        || typeof body.event !== 'string' || !body.event.trim() || body.event.length > 200
+        || typeof body.date !== 'string' || !/^(?!0000)\d{4}$/.test(body.date)) {
+        response.status(400).json({ message: 'Informe a entidade, a conquista e um ano de quatro dígitos.' });
+        return;
+      }
+      if (request.method === 'POST' || Object.hasOwn(body, 'image')) {
+        const parsed = parseImageDataUrl(body.image, ['image/jpeg', 'image/png', 'image/webp'], maximumImageSize);
+        if (parsed.error) {
+          response.status(parsed.error.includes('2 MB') ? 413 : 400).json({ message: parsed.error });
+          return;
+        }
+      }
+      if (request.method === 'POST') {
+        const photo = await dataStore.create('fotos', {
+          entity: body.entity.trim(), event: body.event.trim(), date: body.date,
+          image: body.image, createdAt: new Date().toISOString()
+        });
+        response.status(201).json(photo);
+        return;
+      }
+      const existing = await dataStore.get('fotos', id);
+      if (!existing) {
+        response.status(404).json({ message: 'Fotografia não encontrada.' });
+        return;
+      }
+      const updated = await dataStore.update('fotos', id, {
+        ...existing, entity: body.entity.trim(), event: body.event.trim(), date: body.date,
+        image: Object.hasOwn(body, 'image') ? body.image : existing.image
+      });
+      if (!updated) {
+        response.status(404).json({ message: 'Fotografia não encontrada.' });
+        return;
+      }
+      response.json(updated);
+      return;
+    }
+    if (request.method === 'DELETE' && id !== undefined) {
+      if (!await dataStore.delete('fotos', id)) {
+        response.status(404).json({ message: 'Fotografia não encontrada.' });
+        return;
+      }
+      response.json({});
+      return;
+    }
+    response.status(405).json({ message: 'Método não permitido.' });
+  } catch (error) {
+    next(error);
+  }
 });
 
 server.use(async (request, response, next) => {

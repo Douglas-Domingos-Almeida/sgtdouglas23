@@ -333,7 +333,7 @@
     if (publicDataBase) {
       const pathname = new URL(url, window.location.href).pathname;
       if (!['GET', 'HEAD'].includes(method)
-        || !/^\/(depoimentos|noticias|competicoes|videos)\/?$/.test(pathname)) {
+        || !/^\/(depoimentos|noticias|competicoes|videos|fotos)\/?$/.test(pathname)) {
         throw new Error(readOnlyMessage);
       }
       const collection = pathname.replaceAll('/', '');

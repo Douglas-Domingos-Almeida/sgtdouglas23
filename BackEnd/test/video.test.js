@@ -180,6 +180,115 @@ test('exige sessão e CSRF para salvar e publica os vídeos criados', async () =
   assert.equal(saved.title, valid.title);
 });
 
+test('cadastro de fotos exige sessão, CSRF, entidade, conquista, ano e imagem válidos', async () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII=';
+  const validPhoto = { entity: ' UCA Master ', event: ' Corrida UCA ', date: '2026', image };
+  const post = (body, headers = {}) => fetch(`${base}/fotos`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body)
+  });
+  assert.equal((await post(validPhoto)).status, 401);
+  const login = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'test' })
+  });
+  const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+  const csrf = (await login.json()).csrfToken;
+  assert.equal((await post(validPhoto, { Cookie: cookie })).status, 403);
+  const headers = { Cookie: cookie, 'X-CSRF-Token': csrf };
+  assert.equal((await post({ ...validPhoto, date: '2026-11-28' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, date: '0000' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, date: '26' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, entity: ' ' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, entity: 'x'.repeat(201) }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, event: ' ' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, id: 'forged' }, headers)).status, 400);
+  assert.equal((await post({ ...validPhoto, image: 'data:image/png;base64,YWJj' }, headers)).status, 400);
+  const tooLarge = Buffer.alloc(2 * 1024 * 1024 + 1);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(tooLarge);
+  assert.equal((await post({ ...validPhoto, image: `data:image/png;base64,${tooLarge.toString('base64')}` }, headers)).status, 413);
+  const response = await post(validPhoto, headers);
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.entity, 'UCA Master');
+  assert.equal(saved.event, 'Corrida UCA');
+  assert.equal(saved.date, validPhoto.date);
+  assert.equal(saved.image, image);
+  const photos = await (await fetch(`${base}/fotos`)).json();
+  assert.ok(photos.some((photo) => photo.id === saved.id && photo.entity === saved.entity && photo.date === '2026'));
+});
+
+test('edição e exclusão de fotografias exigem autorização e alteram apenas o registro escolhido', async () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII=';
+  const replacement = `data:image/png;base64,${Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]).toString('base64')}`;
+  const login = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'test' })
+  });
+  const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+  const csrf = (await login.json()).csrfToken;
+  const headers = { Cookie: cookie, 'X-CSRF-Token': csrf };
+  const request = (method, url, body, auth = headers) => fetch(`${base}${url}`, {
+    method, headers: { Origin: origin, 'Content-Type': 'application/json', ...auth },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const original = { entity: 'Atleta de teste', event: 'Primeira conquista', date: '2026', image };
+  const first = await (await request('POST', '/fotos', original)).json();
+  const second = await (await request('POST', '/fotos', { ...original, event: 'Outra conquista' })).json();
+  const url = `/fotos/${encodeURIComponent(first.id)}`;
+  const changes = { entity: 'Atleta atualizado', event: 'Conquista atualizada', date: '2027' };
+  assert.equal((await request('PUT', url, changes, {})).status, 401);
+  assert.equal((await request('DELETE', url, undefined, {})).status, 401);
+  assert.equal((await request('PUT', url, changes, { Cookie: cookie })).status, 403);
+  assert.equal((await request('DELETE', url, undefined, { Cookie: cookie })).status, 403);
+  assert.equal((await request('PUT', url, changes, { ...headers, Origin: 'http://example.test' })).status, 403);
+  assert.equal((await request('DELETE', url, undefined, { ...headers, Origin: 'http://example.test' })).status, 403);
+  assert.equal((await request('PUT', url, { ...changes, id: second.id })).status, 400);
+  assert.equal((await request('PUT', url, { ...changes, image: 'data:image/png;base64,YWJj' })).status, 400);
+  assert.equal((await request('PUT', '/fotos/inexistente', changes)).status, 404);
+  assert.equal((await request('DELETE', '/fotos/inexistente')).status, 404);
+
+  const edited = await (await request('PUT', url, changes)).json();
+  assert.equal(edited.id, first.id);
+  assert.equal(edited.createdAt, first.createdAt);
+  assert.equal(edited.image, image);
+  assert.equal(edited.entity, changes.entity);
+  assert.equal(edited.event, changes.event);
+  assert.equal(edited.date, changes.date);
+  const replaced = await (await request('PUT', url, { ...changes, image: replacement })).json();
+  assert.equal(replaced.image, replacement);
+  const beforeDelete = await (await fetch(`${base}/fotos`)).json();
+  assert.equal(beforeDelete.filter((photo) => photo.id === first.id).length, 1);
+  assert.equal(beforeDelete.find((photo) => photo.id === second.id).image, image);
+  assert.equal((await request('DELETE', url)).status, 200);
+  const afterDelete = await (await fetch(`${base}/fotos`)).json();
+  assert.ok(!afterDelete.some((photo) => photo.id === first.id));
+  assert.deepEqual(afterDelete.find((photo) => photo.id === second.id), second);
+  assert.equal((await request('DELETE', url)).status, 404);
+});
+
+test('os dados das fotos são gravados usando parâmetros SQL', async () => {
+  const store = new MysqlStore({ host: '127.0.0.1', user: 'test', database: 'test' });
+  const queries = [];
+  store.pool.query = async (sql, values) => {
+    queries.push({ sql, values });
+    if (sql.startsWith('SELECT')) {
+      return [[{ id: 'photo', id_type: 'string', event: "Corrida ' UCA", date: '2026',
+        image: 'data:image/png;base64,abc', createdAt: '2026-11-28T00:00:00.000Z', extra_json: '{"entity":"UCA Master"}' }]];
+    }
+    return [[]];
+  };
+  const photo = await store.create('fotos', { id: 'photo', entity: 'UCA Master', event: "Corrida ' UCA", date: '2026',
+    image: 'data:image/png;base64,abc', createdAt: '2026-11-28T00:00:00.000Z' });
+  assert.equal(photo.event, "Corrida ' UCA");
+  assert.equal(photo.entity, 'UCA Master');
+  assert.match(queries[0].sql, /VALUES \(\?, \?, \?, \?, \?, \?, \?\)/);
+  assert.ok(queries[0].values.includes("Corrida ' UCA"));
+  assert.ok(queries[0].values.includes('{"entity":"UCA Master"}'));
+  await store.close();
+});
+
 test('cadastro de membros exige administrador, CSRF e dados válidos', async () => {
   const member = { name: 'Pessoa de teste', birthDate: '01/02/2000', bra: 'BRA TESTE', state: 'SC' };
   const login = async (username) => {

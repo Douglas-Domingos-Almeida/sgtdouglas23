@@ -20,6 +20,10 @@ const collections = {
   videos: {
     table: 'videos',
     fields: ['title', 'url', 'description', 'createdAt']
+  },
+  fotos: {
+    table: 'fotos',
+    fields: ['event', 'date', 'image', 'createdAt']
   }
 };
 
@@ -70,6 +74,15 @@ const tableDefinitions = {
     title VARCHAR(200) NOT NULL,
     url TEXT NOT NULL,
     description TEXT NULL,
+    createdAt VARCHAR(30) NOT NULL,
+    extra_json LONGTEXT NOT NULL
+  )`,
+  fotos: `(
+    id VARCHAR(191) NOT NULL PRIMARY KEY,
+    id_type VARCHAR(6) NOT NULL,
+    \`event\` VARCHAR(200) NOT NULL,
+    \`date\` VARCHAR(10) NOT NULL,
+    image LONGTEXT NOT NULL,
     createdAt VARCHAR(30) NOT NULL,
     extra_json LONGTEXT NOT NULL
   )`

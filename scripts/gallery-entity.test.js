@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const source = await readFile(new URL('../js/main.js', import.meta.url), 'utf8');
+const start = source.indexOf('function renderGalleryEntity(element, name)');
+const end = source.indexOf('function getGalleryHighlight(card)', start);
+assert.ok(start >= 0 && end > start);
+const renderGalleryEntity = vm.runInNewContext(`(${source.slice(start, end).trim()})`, {
+  document: {
+    createElement: () => ({}),
+    createTextNode: (text) => ({ textContent: text })
+  }
+});
+const highlightEnd = source.indexOf('function initGalleryCarousel()', end);
+assert.ok(highlightEnd > end);
+const getGalleryHighlight = vm.runInNewContext(`(${source.slice(end, highlightEnd).trim()})`);
+
+test('exibe nome em negrito e categoria como texto', () => {
+  const element = { replaceChildren(...children) { this.children = children; } };
+  renderGalleryEntity(element, 'Nome de teste (Categoria 45 anos)');
+  assert.equal(element.hidden, false);
+  assert.equal(element.children[0].textContent, 'Nome de teste');
+  assert.equal(element.children[1].textContent, ' (categoria 45 anos)');
+  renderGalleryEntity(element, '<img src=x>');
+  assert.equal(element.children[0].textContent, '<img src=x>');
+});
+
+test('oculta a entidade ausente em fotos antigas', () => {
+  const element = {};
+  renderGalleryEntity(element, '');
+  assert.equal(element.hidden, true);
+});
+
+test('organiza os dados apenas do registro de conquista selecionado', () => {
+  const dataset = {
+    photoId: '415cc65e-1302-4e45-8fa7-a2a6235d0e6e',
+    entity: 'Atleta de teste (Categoria 45 anos)',
+    event: 'Campeão dos 3.000m e 5.000m de Marcha Atlética no 18º Troféu Brasil de Atletismo Máster e Campeonato Catarinense Master.',
+    date: '2026'
+  };
+  const highlight = getGalleryHighlight({ dataset });
+  assert.equal(highlight.entity, 'ATLETA DE TESTE | CATEGORIA 45 ANOS');
+  assert.equal(highlight.title, 'CAMPEÃO NA MARCHA ATLÉTICA');
+  assert.equal(highlight.distances, '3.000 m e 5.000 m');
+  assert.equal(highlight.competition, '18º Troféu Brasil de Atletismo Master');
+  assert.equal(highlight.championship, 'E Campeonato Catarinense Master');
+
+  assert.equal(getGalleryHighlight({ dataset: { ...dataset, photoId: 'outra-foto' } }), null);
+  assert.equal(getGalleryHighlight({ dataset: { ...dataset, event: 'Outra conquista' } }), null);
+  assert.equal(getGalleryHighlight({ dataset: { ...dataset, date: '2027' } }), null);
+  assert.equal(getGalleryHighlight({ dataset: { ...dataset, entity: 'Outra entidade' } }), null);
+});

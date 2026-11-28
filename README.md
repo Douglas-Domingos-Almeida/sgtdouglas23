@@ -136,12 +136,19 @@ cadastrar membros pela opção **Minha conta**. Informe nome, data de nascimento
 formato DD/MM/AAAA, BRA e UF. O registro é salvo
 no MySQL, não na planilha original; o usuário MySQL da API precisa de permissão de
 leitura e inserção em `ABRAM_SC.Associados`. Apenas administradores podem cadastrar
-membros. Para cadastrar notícias, competições, depoimentos ou vídeos, use o menu
+membros. Para cadastrar notícias, competições, depoimentos, vídeos ou fotos, use o menu
 de cadastros no cabeçalho do site. Sem uma sessão válida, as opções mostram
 “Acesso restrito!”; a tela de acesso só é aberta se o visitante escolher essa ação.
 As operações de cadastro continuam validadas pela API. Os formulários fazem parte
 do HTML público e não são confidenciais; a restrição de navegação não impede a
 leitura desse HTML diretamente.
+Em **Cadastrar > Fotos**, selecione uma foto JPG, PNG ou WEBP de até 2 MB e informe
+o nome da entidade, a conquista e o ano com quatro dígitos. Cada cadastro adiciona uma foto à galeria; a imagem e seus dados
+são públicos e ficam armazenados no MySQL. As antigas fotos fixas continuam nos
+arquivos do projeto, mas não são exibidas na galeria. Na lista **Fotografias cadastradas**,
+membros autenticados podem editar os dados, substituir a imagem ou excluir um registro
+após confirmação. Na edição, deixe o campo de foto vazio para manter a imagem atual.
+Após editar ou excluir, a página é recarregada para atualizar a galeria. Faça backup do banco de dados.
 Os vídeos aceitam links HTTPS do YouTube ou de arquivos MP4, ou upload de MP4,
 WebM ou MOV de até 50 MB. Os metadados ficam no MySQL; os arquivos enviados são
 armazenados fora do repositório, por padrão em `%LOCALAPPDATA%\Projeto UCA\video-uploads`
@@ -173,7 +180,7 @@ Não são criados registros fictícios nem ocultados depoimentos adicionais.
 
 Execute `npm run build:public` e publique somente a pasta `dist` no Vercel. Esse build
 lê o conteúdo do banco MySQL local e gera `dados/depoimentos.json`, `dados/competicoes.json`
-`dados/noticias.json` e `dados/videos.json` com campos públicos permitidos. Notícias em rascunho ou agendadas
+`dados/noticias.json`, `dados/videos.json` e `dados/fotos.json` com campos públicos permitidos. Notícias em rascunho ou agendadas
 para uma data futura, fontes editoriais de notícias e o banco completo não são incluídos.
 
 O site lê essa cópia sem conectar à API local. Login e cadastros ficam desabilitados;

@@ -5,6 +5,30 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../js/admin-auth.js', import.meta.url), 'utf8');
 
+test('resposta do cadastro de fotos informa erros HTTP e respostas inválidas', async () => {
+  const main = await readFile(new URL('../js/main.js', import.meta.url), 'utf8');
+  const start = main.indexOf('async function readPhotoResponse(response)');
+  const end = main.indexOf('function initPhotoRegistration()', start);
+  assert.ok(start >= 0 && end > start);
+  const readPhotoResponse = vm.runInThisContext(`(${main.slice(start, end).trim()})`);
+  await assert.rejects(
+    readPhotoResponse(new Response('<!DOCTYPE html>', { status: 404, headers: { 'Content-Type': 'text/html' } })),
+    /API de fotos não foi encontrada/
+  );
+  await assert.rejects(
+    readPhotoResponse(new Response('{"message":"Ano inválido."}', { status: 400, headers: { 'Content-Type': 'application/json' } })),
+    /Ano inválido/
+  );
+  await assert.rejects(
+    readPhotoResponse(new Response('{', { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    /Verifique a galeria antes de tentar novamente/
+  );
+  assert.deepEqual(
+    await readPhotoResponse(new Response('{"id":"foto"}', { headers: { 'Content-Type': 'application/json' } })),
+    { id: 'foto' }
+  );
+});
+
 test('menu principal mantém os cadastros somente em Minha conta', async () => {
   for (const file of ['../index.html', '../html/index.html']) {
     const html = await readFile(new URL(file, import.meta.url), 'utf8');
@@ -16,9 +40,9 @@ test('menu principal mantém os cadastros somente em Minha conta', async () => {
     assert.ok(accountMenu);
     assert.doesNotMatch(navigation, /data-route="cadastro(?:-[^"]+)?"/);
     assert.doesNotMatch(navigation, /data-registration-access|id="register-submenu"/);
-    assert.deepEqual([...accountMenu.matchAll(/data-route="([^"]+)"/g)].map((match) => match[1]), [
-      'cadastro-noticia', 'cadastro-competicao', 'cadastro-depoimento', 'cadastro-video'
-    ]);
+    const expected = ['cadastro-noticia', 'cadastro-competicao', 'cadastro-depoimento', 'cadastro-video'];
+    if (file === '../index.html') expected.push('cadastro-foto');
+    assert.deepEqual([...accountMenu.matchAll(/data-route="([^"]+)"/g)].map((match) => match[1]), expected);
   }
 });
 
