@@ -5020,6 +5020,8 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   font-weight: 700;
   letter-spacing: 0.02em;
   overflow: visible;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
   white-space: normal;
 }
 
@@ -5027,8 +5029,9 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   font-size: clamp(1.25rem, 2.1vw, 1.625rem);
   line-height: 1.12;
   letter-spacing: -0.02em;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   text-align: left;
+  text-transform: uppercase;
 }
 
 .card-marquee__distances {

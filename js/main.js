@@ -2064,7 +2064,7 @@ function renderGalleryEntity(element, name) {
   const parts = name.match(/^(.*?)\s*(\([^()]*\))$/);
   const strong = document.createElement('strong');
   strong.textContent = parts ? parts[1] : name;
-  const suffix = parts ? ` ${parts[2].replace(/^\(categoria\b/i, '(categoria')}` : '';
+  const suffix = parts ? ` | ${parts[2].slice(1, -1)}` : '';
   element.replaceChildren(strong, document.createTextNode(suffix));
 }
 
@@ -2106,7 +2106,7 @@ function initGalleryCarousel() {
   const movementDuration = 1000;
   const stripDuration = 600;
   const backgroundTransitionDuration = 520;
-  const holdDuration = 1200;
+  const holdDuration = 3500;
   let currentIndex = 0;
   let nextIndex = 0;
   let activeBackgroundIndex = Math.max(0, backgroundLayers.findIndex((layer) => layer.classList.contains('is-active')));
@@ -2246,7 +2246,7 @@ function initGalleryCarousel() {
     const event = cards[currentIndex].dataset.event;
     const formattedDate = month && day ? `${day}/${month}/${year}` : year;
     const highlight = getGalleryHighlight(cards[currentIndex]);
-    copy?.classList.toggle('is-athlete-highlight', Boolean(highlight));
+    copy?.classList.add('is-athlete-highlight');
     if (entity) {
       if (highlight) {
         entity.hidden = false;
@@ -2269,7 +2269,7 @@ function initGalleryCarousel() {
         competitions.replaceChildren();
       }
     }
-    if (category) category.textContent = highlight ? year : month && day ? formattedDate : `Ano de ${year}`;
+    if (category) category.textContent = formattedDate;
     if (measureTitle) measureTitle.textContent = event;
     if (measureYear) measureYear.textContent = formattedDate;
     if (image) updateImageStatus(image);

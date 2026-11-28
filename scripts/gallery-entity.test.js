@@ -22,7 +22,7 @@ test('exibe nome em negrito e categoria como texto', () => {
   renderGalleryEntity(element, 'Nome de teste (Categoria 45 anos)');
   assert.equal(element.hidden, false);
   assert.equal(element.children[0].textContent, 'Nome de teste');
-  assert.equal(element.children[1].textContent, ' (categoria 45 anos)');
+  assert.equal(element.children[1].textContent, ' | Categoria 45 anos');
   renderGalleryEntity(element, '<img src=x>');
   assert.equal(element.children[0].textContent, '<img src=x>');
 });
@@ -51,4 +51,43 @@ test('organiza os dados apenas do registro de conquista selecionado', () => {
   assert.equal(getGalleryHighlight({ dataset: { ...dataset, event: 'Outra conquista' } }), null);
   assert.equal(getGalleryHighlight({ dataset: { ...dataset, date: '2027' } }), null);
   assert.equal(getGalleryHighlight({ dataset: { ...dataset, entity: 'Outra entidade' } }), null);
+});
+
+test('aplica a hierarquia ao texto cadastrado e preserva datas completas', () => {
+  const start = source.indexOf('  function setCurrentCard(index)');
+  const end = source.indexOf('  function pauseHold()', start);
+  assert.ok(start >= 0 && end > start);
+  const card = {
+    dataset: { entity: 'Atleta de teste (categoria 45 anos)', event: 'Conquista original', date: '2024-06-11' },
+    querySelector: () => null,
+    classList: { toggle() {} },
+    setAttribute() {},
+    removeAttribute() {}
+  };
+  const entity = { replaceChildren(...children) { this.children = children; } };
+  const title = {};
+  const distances = {};
+  const competitions = { replaceChildren(...children) { this.children = children; } };
+  const category = {};
+  const classes = new Set();
+  const setCurrentCard = vm.runInNewContext(`(() => {
+    let currentIndex;
+    ${source.slice(start, end)}
+    return setCurrentCard;
+  })()`, {
+    cards: [card], entity, title, distances, competitions, category,
+    copy: { classList: { add: (value) => classes.add(value) } },
+    measureTitle: {}, measureYear: {},
+    modulo: (index, length) => index % length,
+    renderGalleryEntity, getGalleryHighlight
+  });
+
+  setCurrentCard(0);
+  assert.ok(classes.has('is-athlete-highlight'));
+  assert.equal(entity.children[0].textContent, 'Atleta de teste');
+  assert.equal(entity.children[1].textContent, ' | categoria 45 anos');
+  assert.equal(title.textContent, 'Conquista original');
+  assert.equal(category.textContent, '11/06/2024');
+  assert.equal(distances.hidden, true);
+  assert.equal(competitions.hidden, true);
 });
