@@ -4988,6 +4988,10 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   position: relative;
 }
 
+.card-marquee__stage.is-expanding .card-marquee__text {
+  visibility: hidden;
+}
+
 .card-marquee__entity {
   position: absolute;
   bottom: 100%;

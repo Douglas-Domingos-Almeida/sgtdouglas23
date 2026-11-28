@@ -2294,7 +2294,7 @@ function initGalleryCarousel() {
       startCycle(pendingIndex);
       return;
     }
-    if (cardsViewport) {
+    if (holdRemaining <= 0 && cardsViewport) {
       const card = cards[nextIndex];
       const offset = card.getBoundingClientRect().left - cardsViewport.getBoundingClientRect().left;
       if (Math.abs(offset) > 1 || set.firstElementChild !== card) {
@@ -2319,7 +2319,6 @@ function initGalleryCarousel() {
             programmaticScrollIndex = null;
           }, 100);
           activeCycle = null;
-          holdRemaining = holdDuration;
           resumeHold();
         };
         return;
@@ -2334,15 +2333,16 @@ function initGalleryCarousel() {
     holdTimer = window.setTimeout(() => {
       holdTimer = 0;
       holdRemaining = 0;
-      startCycle(nextIndex);
+      resumeHold();
     }, holdRemaining);
   }
 
-  function cancelCurrentCycle(commitTransition = false) {
+  function cancelCurrentCycle() {
     backgroundRequestId += 1;
     isPreparing = false;
     pendingIndex = null;
     pauseHold();
+    stage.classList.remove('is-expanding');
 
     const cycle = activeCycle;
     if (!cycle) {
@@ -2357,32 +2357,13 @@ function initGalleryCarousel() {
     cycle.element?.remove();
     cycle.card.classList.remove('is-in-motion');
 
-    if (commitTransition && cycle.phase === 'slide') {
-      rotateCards(cycle);
-    }
     resetBackgroundLayers();
-  }
-
-  function rotateCards(cycle) {
-    window.clearTimeout(scrollTimer);
-    programmaticScrollIndex = cycle.index;
-    while (set.firstElementChild && set.firstElementChild !== cycle.card) {
-      set.append(set.firstElementChild);
-    }
-    set.append(cycle.card);
-    set.style.transform = '';
-    if (cardsViewport) cardsViewport.scrollLeft = 0;
-    window.clearTimeout(programmaticScrollTimer);
-    programmaticScrollTimer = window.setTimeout(() => {
-      programmaticScrollIndex = null;
-    }, 100);
   }
 
   function finishCycle(cycle) {
     if (activeCycle !== cycle) return;
     cycle.animation.onfinish = null;
     cycle.animation.cancel();
-    rotateCards(cycle);
     cycle.card.classList.remove('is-in-motion');
     activeCycle = null;
     nextIndex = modulo(cycle.index + 1, cards.length);
@@ -2402,18 +2383,10 @@ function initGalleryCarousel() {
       stage.classList.remove('is-resetting');
     }
     setCurrentCard(cycle.index);
-    cycle.animation.onfinish = null;
-    cycle.animation.cancel();
+    stage.classList.remove('is-expanding');
     cycle.effects.forEach((effect) => effect.cancel());
     cycle.element.remove();
-    cycle.phase = 'slide';
-    cycle.effects = [];
-    cycle.animation = set.animate([
-      { transform: 'translate3d(0, 0, 0)' },
-      { transform: `translate3d(${-cycle.cardStep}px, 0, 0)` }
-    ], { duration: stripDuration, easing: 'ease-in-out', fill: 'forwards' });
-    cycle.animation.onfinish = () => finishCycle(cycle);
-    if (!shouldPlay) cycle.animation.pause();
+    finishCycle(cycle);
   }
 
   async function startCycle(index) {
@@ -2493,9 +2466,6 @@ function initGalleryCarousel() {
       return;
     }
 
-    const setStyles = window.getComputedStyle(set);
-    const gap = Number.parseFloat(setStyles.columnGap || setStyles.gap) || 0;
-    const cardStep = width + gap;
     const moveElement = document.createElement('div');
     moveElement.className = 'card-marquee__zoom-transition';
     moveElement.setAttribute('aria-hidden', 'true');
@@ -2556,7 +2526,6 @@ function initGalleryCarousel() {
     const cycle = {
       index: cycleIndex,
       card,
-      cardStep,
       element: moveElement,
       animation,
       effects,
@@ -2567,6 +2536,7 @@ function initGalleryCarousel() {
       phase: 'expansion'
     };
     activeCycle = cycle;
+    stage.classList.add('is-expanding');
     animation.onfinish = () => finishExpansion(cycle);
   }
 
@@ -2574,13 +2544,10 @@ function initGalleryCarousel() {
     if (!cardsViewport) return;
 
     const interruptedIndex = activeCycle?.index ?? pendingIndex;
-    const interruptedAfterExpansion = activeCycle?.phase === 'slide';
     if (activeCycle || isPreparing) {
-      cancelCurrentCycle(interruptedAfterExpansion);
+      cancelCurrentCycle();
       if (interruptedIndex !== null) {
-        nextIndex = interruptedAfterExpansion
-          ? modulo(interruptedIndex + 1, cards.length)
-          : interruptedIndex;
+        nextIndex = interruptedIndex;
         holdRemaining = holdDuration;
       }
     }
@@ -2725,13 +2692,8 @@ function initGalleryCarousel() {
     if (motionPreference.matches) {
       const cycle = activeCycle;
       const pending = cycle?.index ?? pendingIndex;
-      cancelCurrentCycle(cycle?.phase === 'slide');
-      if (cycle?.phase === 'slide') {
-        currentIndex = cycle.index;
-        setCurrentCard(cycle.index);
-        updateGalleryBackground(cards[cycle.index].querySelector('img'), false);
-        nextIndex = modulo(cycle.index + 1, cards.length);
-      } else if (pending !== null && pending !== undefined) {
+      cancelCurrentCycle();
+      if (pending !== null && pending !== undefined) {
         nextIndex = pending;
       }
     } else {
@@ -2754,6 +2716,9 @@ function initGalleryCarousel() {
     stage.classList.toggle('is-playing', shouldPlay);
 
     if (activeCycle) {
+      if (activeCycle.phase === 'expansion') {
+        stage.classList.toggle('is-expanding', shouldPlay);
+      }
       if (shouldPlay) {
         activeCycle.animation.play();
         activeCycle.effects?.forEach((effect) => effect.play());

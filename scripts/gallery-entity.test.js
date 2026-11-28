@@ -91,3 +91,70 @@ test('aplica a hierarquia ao texto cadastrado e preserva datas completas', () =>
   assert.equal(distances.hidden, true);
   assert.equal(competitions.hidden, true);
 });
+
+test('mantém a miniatura ao terminar a expansão e inicia a pausa', () => {
+  const start = source.indexOf('  function finishCycle(cycle)');
+  const end = source.indexOf('  async function startCycle(index)', start);
+  assert.ok(start >= 0 && end > start);
+  const displayed = [];
+  const visibility = [];
+  let holds = 0;
+  const makeCycle = (index) => ({
+    index,
+    card: { classList: { remove() {} } },
+    animation: { cancel() {} },
+    effects: [],
+    element: { remove() {} },
+    needsBackground: false
+  });
+  const begin = vm.runInNewContext(`(() => {
+    let activeCycle;
+    let nextIndex, pendingIndex, holdRemaining;
+    ${source.slice(start, end)}
+    return (cycle) => {
+      activeCycle = cycle;
+      finishExpansion(cycle);
+    };
+  })()`, {
+    cards: [{}, {}, {}], setCurrentCard: (index) => displayed.push(index),
+    stage: { classList: { remove: (name) => visibility.push({ name, index: displayed.at(-1) }) } },
+    modulo: (index, length) => index % length,
+    holdDuration: 3500, resumeHold: () => { holds += 1; }
+  });
+
+  const first = makeCycle(1);
+  begin(first);
+  assert.deepEqual(displayed, [1]);
+  assert.deepEqual(visibility, [{ name: 'is-expanding', index: 1 }]);
+  assert.equal(holds, 1);
+  const second = makeCycle(2);
+  begin(second);
+  assert.deepEqual(displayed, [1, 2]);
+  assert.deepEqual(visibility[1], { name: 'is-expanding', index: 2 });
+  assert.equal(holds, 2);
+});
+
+test('restaura o texto quando a expansão é interrompida', () => {
+  const start = source.indexOf('  function cancelCurrentCycle(');
+  const end = source.indexOf('  function finishCycle(cycle)', start);
+  assert.ok(start >= 0 && end > start);
+  const classes = new Set(['is-expanding']);
+  const cycle = {
+    phase: 'expansion',
+    animation: { cancel() {} },
+    effects: [],
+    element: { remove() {} },
+    card: { classList: { remove() {} } }
+  };
+  const cancel = vm.runInNewContext(`(() => {
+    let backgroundRequestId = 0, isPreparing = false, pendingIndex = null, activeCycle = cycle;
+    ${source.slice(start, end)}
+    return cancelCurrentCycle;
+  })()`, {
+    cycle, stage: { classList: { remove: (name) => classes.delete(name) } },
+    set: { style: {} }, pauseHold() {}, resetBackgroundLayers() {}
+  });
+
+  cancel();
+  assert.equal(classes.has('is-expanding'), false);
+});
