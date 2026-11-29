@@ -143,7 +143,9 @@ As operações de cadastro continuam validadas pela API. Os formulários fazem p
 do HTML público e não são confidenciais; a restrição de navegação não impede a
 leitura desse HTML diretamente.
 Em **Cadastrar > Fotos**, selecione uma foto JPG, PNG ou WEBP de até 2 MB e informe
-o nome da entidade, a conquista e o ano com quatro dígitos. Cada cadastro adiciona uma foto à galeria; a imagem e seus dados
+a entidade, o título, a prova, a competição e o ano com quatro dígitos. Os registros antigos
+continuam disponíveis mesmo sem prova e competição; esses dados podem ser preenchidos na edição.
+Cada cadastro adiciona uma foto à galeria; a imagem e seus dados
 são públicos e ficam armazenados no MySQL. As antigas fotos fixas continuam nos
 arquivos do projeto, mas não são exibidas na galeria. Na lista **Fotografias cadastradas**,
 membros autenticados podem editar os dados, substituir a imagem ou excluir um registro

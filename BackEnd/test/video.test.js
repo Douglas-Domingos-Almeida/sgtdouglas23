@@ -268,6 +268,42 @@ test('edição e exclusão de fotografias exigem autorização e alteram apenas 
   assert.equal((await request('DELETE', url)).status, 404);
 });
 
+test('salva prova e competição e mantém compatibilidade com fotos antigas', async () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII=';
+  const login = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'test' })
+  });
+  const headers = {
+    Origin: origin, 'Content-Type': 'application/json',
+    Cookie: login.headers.get('set-cookie').split(';', 1)[0],
+    'X-CSRF-Token': (await login.json()).csrfToken
+  };
+  const request = (method, url, body) => fetch(`${base}${url}`, {
+    method, headers, body: JSON.stringify(body)
+  });
+  const legacy = { entity: 'Atleta', event: 'Conquista antiga', date: '2026', image };
+  const photo = { ...legacy, distance: ' 3.000 m ', competition: ' Troféu Brasil ' };
+  assert.equal((await request('POST', '/fotos', { ...photo, competition: ' ' })).status, 400);
+  assert.equal((await request('POST', '/fotos', { ...photo, competition: undefined })).status, 400);
+  assert.equal((await request('POST', '/fotos', { ...photo, distance: 'x'.repeat(201) })).status, 400);
+  const response = await request('POST', '/fotos', photo);
+  assert.equal(response.status, 201);
+  const created = await response.json();
+  assert.equal(created.distance, '3.000 m');
+  assert.equal(created.competition, 'Troféu Brasil');
+  const saved = (await (await fetch(`${base}/fotos`)).json()).find((item) => item.id === created.id);
+  assert.equal(saved.distance, created.distance);
+  assert.equal(saved.competition, created.competition);
+  const edited = await (await request('PUT', `/fotos/${created.id}`, legacy)).json();
+  assert.equal(edited.distance, created.distance);
+  assert.equal(edited.competition, created.competition);
+  const old = await (await request('POST', '/fotos', legacy)).json();
+  const oldEdited = await (await request('PUT', `/fotos/${old.id}`, legacy)).json();
+  assert.equal(oldEdited.event, legacy.event);
+  assert.equal(oldEdited.distance, undefined);
+});
+
 test('os dados das fotos são gravados usando parâmetros SQL', async () => {
   const store = new MysqlStore({ host: '127.0.0.1', user: 'test', database: 'test' });
   const queries = [];
@@ -286,6 +322,10 @@ test('os dados das fotos são gravados usando parâmetros SQL', async () => {
   assert.match(queries[0].sql, /VALUES \(\?, \?, \?, \?, \?, \?, \?\)/);
   assert.ok(queries[0].values.includes("Corrida ' UCA"));
   assert.ok(queries[0].values.includes('{"entity":"UCA Master"}'));
+  const record = { id: 'photo', entity: 'Atleta', event: 'Título', distance: '3.000 m',
+    competition: 'Troféu Brasil', date: '2026', image: 'data:image/png;base64,abc', createdAt: '2026-01-01' };
+  const values = store.getRecordValues('fotos', record);
+  assert.deepEqual(store.decodeRow('fotos', values), record);
   await store.close();
 });
 

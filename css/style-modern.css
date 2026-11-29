@@ -4862,6 +4862,20 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   padding: 64px 0 24px;
 }
 
+.card-marquee .section-heading h2 {
+  color: var(--green-dark);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.card-marquee .section-heading h2 span {
+  display: block;
+  font-size: 0.8em;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .card-marquee__stage {
   --gallery-card-gap: clamp(8px, 1vw, 16px);
   --gallery-card-width: clamp(72px, 15vw, 220px);
@@ -5020,8 +5034,8 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 .card-marquee__copy.is-athlete-highlight .card-marquee__entity {
   position: static;
   margin: 0 0 10px;
-  font-size: clamp(0.75rem, 1.15vw, 0.95rem);
-  font-weight: 700;
+  font-size: clamp(0.875rem, 1.35vw, 1.125rem);
+  font-weight: 800;
   letter-spacing: 0.02em;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -5030,19 +5044,25 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 }
 
 .card-marquee__copy.is-athlete-highlight .card-marquee__text h3 {
-  font-size: clamp(1.25rem, 2.1vw, 1.625rem);
-  line-height: 1.12;
+  font-size: clamp(1.75rem, 3.8vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.04;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-align: left;
   text-transform: uppercase;
 }
 
+.card-marquee__copy.is-athlete-highlight.is-long-title .card-marquee__text h3 {
+  font-size: clamp(1.125rem, 1.8vw, 1.5rem);
+  line-height: 1.2;
+}
+
 .card-marquee__distances {
   margin: 12px 0 0;
   color: #f5c719;
-  font-size: clamp(1rem, 1.45vw, 1.25rem);
-  font-weight: 700;
+  font-size: clamp(1.25rem, 2.3vw, 2.25rem);
+  font-weight: 800;
   line-height: 1.2;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
@@ -5050,7 +5070,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 .card-marquee__competitions {
   margin: 12px 0 0;
   color: #f8f6ee;
-  font-size: 0.95rem;
+  font-size: clamp(1rem, 1.3vw, 1.25rem);
   font-weight: 500;
   line-height: 1.4;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
@@ -5078,8 +5098,8 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 .card-marquee__category {
   margin: 14px 0 0;
   color: #f5c719;
-  font-size: 0.92rem;
-  font-weight: 700;
+  font-size: clamp(1.25rem, 1.8vw, 1.75rem);
+  font-weight: 800;
   letter-spacing: 0.045em;
 }
 
@@ -5104,7 +5124,8 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   z-index: 1;
   grid-column: 2;
   justify-self: end;
-  width: min(100%, 590px);
+  width: min(70%, 413px);
+  width: min(calc(70% + 0.3 * var(--gallery-card-gap)), calc(413px + 0.3 * var(--gallery-card-gap)));
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -5147,7 +5168,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.52);
   border-radius: 18px;
-  background: #102a22;
+  background: #000;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
   scroll-snap-align: start;
   transition: border-color 180ms ease;
@@ -5219,15 +5240,23 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
 }
 
 @media (min-width: 901px) {
+  .page-home > .card-marquee {
+    width: 100%;
+  }
+
   .card-marquee .section-heading {
     margin-right: 24px;
     margin-left: 60px;
   }
 
   .card-marquee__stage {
-    width: min(1440px, calc(100% - 84px));
+    width: calc(100% - 84px);
     margin-right: 24px;
     margin-left: 60px;
+  }
+
+  .card-marquee__cards-viewport {
+    width: min(calc(70% + 0.3 * var(--gallery-card-gap)), calc(450px + 0.3 * var(--gallery-card-gap)));
   }
 }
 
@@ -5274,9 +5303,7 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   .card-marquee__cards-viewport {
     grid-column: 1;
     align-self: start;
-    justify-self: stretch;
-    width: 100%;
-    max-width: 590px;
+    justify-self: start;
     margin-top: 16px;
     padding: 10px 0 20px;
   }
@@ -7435,14 +7462,251 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   }
 }
 
-@media (min-width: 1440px) {
+@media (min-width: 1280px) {
+  .page-home > :not(.transformar-uniao):not(.card-marquee) {
+    width: calc(100% - 140px);
+    margin-left: 116px;
+    margin-right: 24px;
+  }
+
+  .page-home .news-section__heading h2,
+  .page-home .testimonials-section__header h2,
+  .page-home .section-intro .section-heading h2,
+  .page-home .contact-section .section-heading h2,
+  .page-home .transformar-faq__content h2 {
+    font-size: clamp(2.4rem, 3.2vw, 3rem);
+  }
+
+  .page-home > .competition-section {
+    left: auto;
+    transform: none;
+  }
+
+  .juntos-podemos-videos__inner {
+    width: 100%;
+  }
+
   .page-home .uca-news-carousel__stage {
-    height: clamp(520px, 33.7vw, 605px);
+    height: clamp(650px, 50vw, 740px);
   }
 
   .page-home .uca-news-carousel__card {
-    width: clamp(360px, 23.33vw, 420px);
-    height: clamp(430px, 27.87vw, 502px);
+    width: clamp(400px, 33vw, 500px);
+    height: clamp(580px, 45vw, 640px);
+  }
+
+  .page-home .uca-news-carousel__card[data-position="left"] {
+    transform: translate(-50%, -50%) translateX(-61%) translateZ(-105px) rotateY(23deg) scale(0.84);
+  }
+
+  .page-home .uca-news-carousel__card[data-position="right"] {
+    transform: translate(-50%, -50%) translateX(61%) translateZ(-105px) rotateY(-23deg) scale(0.84);
+  }
+
+  .page-home .uca-news-carousel__card[data-position="far-left"] {
+    transform: translate(-50%, -50%) translateX(-120%) translateZ(-250px) rotateY(32deg) scale(0.68);
+  }
+
+  .page-home .uca-news-carousel__card[data-position="far-right"] {
+    transform: translate(-50%, -50%) translateX(120%) translateZ(-250px) rotateY(-32deg) scale(0.68);
+  }
+
+  .page-home .uca-news-carousel__content .news-story-card__image {
+    height: clamp(175px, 17vw, 230px);
+  }
+
+  .page-home .uca-news-carousel__content .news-story-card__image-placeholder,
+  .page-home .uca-news-carousel__content .news-story-card__image-error {
+    min-height: clamp(175px, 17vw, 230px);
+  }
+
+  .page-home .uca-news-carousel__content .news-story-card__body h3 {
+    font-size: clamp(1.2rem, 1.5vw, 1.45rem);
+  }
+
+  .page-home .uca-news-carousel__content .news-story-card__body > p {
+    font-size: 1rem;
+  }
+
+  .page-home .uca-news-carousel__controlbar {
+    width: min(100%, 760px);
+  }
+
+  .page-home .uca-news-carousel__control {
+    width: 52px;
+    height: 52px;
+    flex-basis: 52px;
+  }
+
+  .page-home .competition-carousel .news-carousel__track {
+    height: clamp(340px, 28vw, 420px);
+  }
+
+  .page-home .competition-carousel__track:has(> .competition-card:only-child) {
+    height: clamp(280px, 24vw, 340px);
+  }
+
+  .page-home .competition-card {
+    width: min(100%, 300px);
+  }
+
+  .page-home .competition-card__image {
+    object-fit: contain;
+  }
+
+  .page-home .competition-card__title {
+    font-size: 1.3rem;
+  }
+
+  .page-home .competition-card__status,
+  .page-home .competition-card__date {
+    font-size: 1.08rem;
+  }
+
+  .page-home .juntos-podemos-videos__viewport {
+    width: 98%;
+  }
+
+  .page-home .card-marquee__copy {
+    max-width: 680px;
+    max-height: calc(var(--gallery-max-height) - 82px);
+    overflow-y: auto;
+  }
+
+  .page-home > .card-marquee {
+    padding-inline: 60px 24px;
+  }
+
+  .page-home .card-marquee .section-heading {
+    margin-inline: 0;
+  }
+
+  .page-home .card-marquee__stage {
+    --gallery-max-height: 760px;
+    width: 100%;
+    min-height: clamp(720px, 85vh, var(--gallery-max-height));
+    max-height: var(--gallery-max-height);
+    margin-inline: 0;
+  }
+
+  .page-home > .card-marquee + .testimonials-section {
+    padding-top: 24px;
+  }
+
+  .page-home .testimonials-section__header,
+  .page-home .testimonials-grid {
+    width: calc(100% - 48px);
+  }
+
+  .page-home .testimonials-grid {
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  }
+
+  .page-home .testimonial-card {
+    justify-self: center;
+    width: 100%;
+    max-width: 520px;
+    min-height: 480px;
+  }
+
+  .page-home .testimonial-card__portrait {
+    width: clamp(152px, 48%, 180px);
+  }
+
+  .page-home .section-intro__text,
+  .page-home .intro-card {
+    padding: clamp(36px, 3vw, 48px);
+  }
+
+  .page-home .section-intro__text p,
+  .page-home .intro-card p {
+    font-size: clamp(1.18rem, 1.3vw, 1.25rem);
+  }
+
+  .page-home .section-intro .feature-item,
+  .page-home .intro-card__points {
+    font-size: 1.05rem;
+  }
+
+  .page-home .contact-card {
+    min-height: 190px;
+    gap: 12px;
+    padding: 30px clamp(20px, 1.6vw, 32px);
+  }
+
+  .page-home .contact-card__icon {
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+  }
+
+  .page-home .contact-card__label {
+    font-size: 0.9rem;
+  }
+
+  .page-home .contact-card__value {
+    font-size: 1.12rem;
+    overflow-wrap: anywhere;
+  }
+
+  .page-home .transformar-faq__container {
+    grid-template-columns: minmax(220px, 0.65fr) minmax(0, 1.85fr);
+  }
+
+  .page-home .transformar-faq__content {
+    max-width: none;
+  }
+
+  .page-home .transformar-faq__text {
+    font-size: 1.15rem;
+  }
+
+  .page-home .transformar-faq__question {
+    padding: 22px 24px;
+  }
+
+  .page-home .transformar-faq__answer-inner {
+    font-size: 1.05rem;
+  }
+
+  .page-home .transformar-faq__icon {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+  }
+
+  .page-home .transformar-faq__answer-inner {
+    max-width: 75ch;
+  }
+
+  .page-home .cadastro-section__article {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 0.38fr);
+    padding: clamp(50px, 4vw, 68px);
+  }
+
+  .page-home .cadastro-section__copy {
+    max-width: 75ch;
+  }
+
+  .page-home .cadastro-section__copy p {
+    font-size: 1.1rem;
+  }
+
+  .page-home .cadastro-section .button--wide {
+    min-height: 52px;
+  }
+
+  .page-home .floating-card {
+    width: clamp(210px, 18vw, 260px);
+    min-height: clamp(210px, 18vw, 260px);
+  }
+
+  body:has(.page-home:not(.page__view--hidden)) .site-footer {
+    padding-block: 32px;
+  }
+
+  body:has(.page-home:not(.page__view--hidden)) .site-footer p {
+    font-size: clamp(1rem, 1.1vw, 1.125rem);
   }
 }
 

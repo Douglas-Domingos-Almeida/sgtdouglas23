@@ -483,19 +483,22 @@ server.use(async (request, response, next) => {
     if (request.method === 'GET' && id === undefined) {
       const photos = await dataStore.list('fotos');
       photos.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-      response.json(photos.map(({ id, entity, event, date, image, createdAt }) => ({
-        id, entity, event, date, image, createdAt
+      response.json(photos.map(({ id, entity, event, distance, competition, date, image, createdAt }) => ({
+        id, entity, event, distance, competition, date, image, createdAt
       })));
       return;
     }
     if ((request.method === 'POST' && id === undefined) || (request.method === 'PUT' && id !== undefined)) {
       const body = request.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)
-        || Object.keys(body).some((field) => !['entity', 'event', 'date', 'image'].includes(field))
+        || Object.keys(body).some((field) => !['entity', 'event', 'distance', 'competition', 'date', 'image'].includes(field))
         || typeof body.entity !== 'string' || !body.entity.trim() || body.entity.length > 200
         || typeof body.event !== 'string' || !body.event.trim() || body.event.length > 200
+        || ['distance', 'competition'].some((field) => Object.hasOwn(body, field)
+          && (typeof body[field] !== 'string' || !body[field].trim() || body[field].length > 200))
+        || Object.hasOwn(body, 'distance') !== Object.hasOwn(body, 'competition')
         || typeof body.date !== 'string' || !/^(?!0000)\d{4}$/.test(body.date)) {
-        response.status(400).json({ message: 'Informe a entidade, a conquista e um ano de quatro dígitos.' });
+        response.status(400).json({ message: 'Informe a entidade, o título, a prova e a competição válidos e um ano de quatro dígitos.' });
         return;
       }
       if (request.method === 'POST' || Object.hasOwn(body, 'image')) {
@@ -508,6 +511,7 @@ server.use(async (request, response, next) => {
       if (request.method === 'POST') {
         const photo = await dataStore.create('fotos', {
           entity: body.entity.trim(), event: body.event.trim(), date: body.date,
+          ...(Object.hasOwn(body, 'distance') ? { distance: body.distance.trim(), competition: body.competition.trim() } : {}),
           image: body.image, createdAt: new Date().toISOString()
         });
         response.status(201).json(photo);
@@ -520,6 +524,7 @@ server.use(async (request, response, next) => {
       }
       const updated = await dataStore.update('fotos', id, {
         ...existing, entity: body.entity.trim(), event: body.event.trim(), date: body.date,
+        ...(Object.hasOwn(body, 'distance') ? { distance: body.distance.trim(), competition: body.competition.trim() } : {}),
         image: Object.hasOwn(body, 'image') ? body.image : existing.image
       });
       if (!updated) {

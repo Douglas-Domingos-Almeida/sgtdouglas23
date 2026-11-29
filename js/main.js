@@ -1812,6 +1812,8 @@ function initPhotoRegistration() {
   const page = form.closest('[data-view="cadastro-foto"]');
   const status = form.querySelector('[role="status"]');
   const fileInput = form.elements.namedItem('file');
+  const distanceInput = form.elements.namedItem('distance');
+  const competitionInput = form.elements.namedItem('competition');
   const submit = form.querySelector('[data-photo-submit]');
   const heading = page.querySelector('[data-photo-form-heading]');
   const help = page.querySelector('#photo-file-help');
@@ -1832,9 +1834,12 @@ function initPhotoRegistration() {
     editing = null;
     form.reset();
     fileInput.required = true;
+    distanceInput.required = true;
+    competitionInput.required = true;
     submit.textContent = 'Adicionar à galeria';
     heading.textContent = 'Adicione uma foto à galeria:';
-    help.textContent = 'JPG, PNG ou WEBP, até 2 MB. A foto será pública na galeria.';
+    help.replaceChildren('Selecione a imagem da conquista', document.createElement('br'),
+      'JPG, PNG ou WEBP (até 2 MB)');
   }
 
   function reloadAfterChange(message) {
@@ -1852,6 +1857,8 @@ function initPhotoRegistration() {
       if (!photo || typeof photo.id !== 'string' || typeof photo.event !== 'string'
         || typeof photo.date !== 'string' || typeof photo.image !== 'string'
         || (photo.entity !== undefined && typeof photo.entity !== 'string')
+        || (photo.distance !== undefined && typeof photo.distance !== 'string')
+        || (photo.competition !== undefined && typeof photo.competition !== 'string')
         || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(photo.image)) {
         throw new Error('A lista contém dados de fotografia inválidos.');
       }
@@ -1867,9 +1874,16 @@ function initPhotoRegistration() {
       name.textContent = photo.entity || 'Entidade não informada';
       const event = document.createElement('p');
       event.textContent = photo.event;
+      const distance = document.createElement('p');
+      distance.textContent = photo.distance || '';
+      const competition = document.createElement('p');
+      competition.textContent = photo.competition || '';
       const date = document.createElement('p');
       date.textContent = `Ano: ${photo.date.slice(0, 4)}`;
-      details.append(name, event, date);
+      details.append(name, event);
+      if (photo.distance) details.append(distance);
+      if (photo.competition) details.append(competition);
+      details.append(date);
       const actions = document.createElement('div');
       actions.className = 'photo-manager__actions';
       const edit = document.createElement('button');
@@ -1882,6 +1896,10 @@ function initPhotoRegistration() {
         form.reset();
         form.elements.namedItem('entity').value = photo.entity || '';
         form.elements.namedItem('event').value = photo.event;
+        distanceInput.value = photo.distance || '';
+        competitionInput.value = photo.competition || '';
+        distanceInput.required = Boolean(photo.distance || photo.competition);
+        competitionInput.required = distanceInput.required;
         form.elements.namedItem('date').value = photo.date.slice(0, 4);
         fileInput.required = false;
         submit.textContent = 'Salvar alterações';
@@ -1983,6 +2001,11 @@ function initPhotoRegistration() {
     event.preventDefault();
     if (busy) return;
     if (!form.reportValidity()) return;
+    if (Boolean(distanceInput.value.trim()) !== Boolean(competitionInput.value.trim())) {
+      status.textContent = 'Informe a prova e a competição.';
+      (distanceInput.value.trim() ? competitionInput : distanceInput).focus();
+      return;
+    }
     const file = fileInput.files?.[0];
     if ((!editing && !file) || (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
       || !file.size || file.size > 2 * 1024 * 1024))) {
@@ -2018,6 +2041,8 @@ function initPhotoRegistration() {
         body: JSON.stringify({
           entity: form.elements.namedItem('entity').value,
           event: form.elements.namedItem('event').value,
+          ...(distanceInput.value.trim() && competitionInput.value.trim()
+            ? { distance: distanceInput.value, competition: competitionInput.value } : {}),
           date: form.elements.namedItem('date').value,
           image
         })
@@ -2245,8 +2270,12 @@ function initGalleryCarousel() {
     const [year, month, day] = cards[currentIndex].dataset.date.split('-');
     const event = cards[currentIndex].dataset.event;
     const formattedDate = month && day ? `${day}/${month}/${year}` : year;
-    const highlight = getGalleryHighlight(cards[currentIndex]);
+    const distance = cards[currentIndex].dataset.distance || '';
+    const competition = cards[currentIndex].dataset.competition || '';
+    const highlight = distance || competition ? null : getGalleryHighlight(cards[currentIndex]);
+    const displayTitle = highlight ? highlight.title : event;
     copy?.classList.add('is-athlete-highlight');
+    copy?.classList.toggle('is-long-title', displayTitle.length > 80);
     if (entity) {
       if (highlight) {
         entity.hidden = false;
@@ -2255,14 +2284,16 @@ function initGalleryCarousel() {
         renderGalleryEntity(entity, cards[currentIndex].dataset.entity || '');
       }
     }
-    if (title) title.textContent = highlight ? highlight.title : event;
+    if (title) title.textContent = displayTitle;
     if (distances) {
-      distances.hidden = !highlight;
-      distances.textContent = highlight ? highlight.distances : '';
+      distances.hidden = !distance && !highlight;
+      distances.textContent = distance || (highlight ? highlight.distances : '');
     }
     if (competitions) {
-      competitions.hidden = !highlight;
-      if (highlight) {
+      competitions.hidden = !competition && !highlight;
+      if (competition) {
+        competitions.textContent = competition;
+      } else if (highlight) {
         competitions.replaceChildren(document.createTextNode(highlight.competition), document.createElement('br'),
           document.createTextNode(highlight.championship));
       } else {
@@ -2556,7 +2587,7 @@ function initGalleryCarousel() {
     const gap = Number.parseFloat(styles.columnGap || styles.gap) || 0;
     const viewportWidth = cardsViewport.clientWidth;
     if (viewportWidth > 0) {
-      const cardWidth = Math.max(72, viewportWidth / 2.5 - gap);
+      const cardWidth = (viewportWidth - gap) / 1.5;
       stage.style.setProperty('--gallery-card-width', `${cardWidth}px`);
     }
   }
@@ -2760,6 +2791,8 @@ function initGalleryCarousel() {
   function addPhoto(photo) {
     if (!photo || typeof photo.id !== 'string' || typeof photo.event !== 'string'
       || (photo.entity !== undefined && typeof photo.entity !== 'string')
+      || (photo.distance !== undefined && typeof photo.distance !== 'string')
+      || (photo.competition !== undefined && typeof photo.competition !== 'string')
       || !photo.event.trim() || typeof photo.date !== 'string'
       || !/^\d{4}(?:-\d{2}-\d{2})?$/.test(photo.date)
       || typeof photo.image !== 'string'
@@ -2773,6 +2806,8 @@ function initGalleryCarousel() {
     card.dataset.photoId = photo.id;
     card.dataset.entity = photo.entity || '';
     card.dataset.event = photo.event;
+    card.dataset.distance = photo.distance || '';
+    card.dataset.competition = photo.competition || '';
     card.dataset.date = photo.date;
     const image = document.createElement('img');
     image.src = photo.image;

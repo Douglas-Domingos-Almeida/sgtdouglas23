@@ -17,6 +17,29 @@ const highlightEnd = source.indexOf('function initGalleryCarousel()', end);
 assert.ok(highlightEnd > end);
 const getGalleryHighlight = vm.runInNewContext(`(${source.slice(end, highlightEnd).trim()})`);
 
+test('dimensiona o cartão para exibir um cartão e meio no carrossel', () => {
+  const start = source.indexOf('  function measureCarousel()');
+  const end = source.indexOf('  function handleCarouselResize()', start);
+  assert.ok(start >= 0 && end > start);
+  let width;
+  const viewport = { clientWidth: 0 };
+  const measureCarousel = vm.runInNewContext(`(${source.slice(start, end).trim()})`, {
+    cardsViewport: viewport,
+    activeCycle: null,
+    pendingIndex: null,
+    isPreparing: false,
+    set: {},
+    stage: { style: { setProperty: (_name, value) => { width = parseFloat(value); } } },
+    window: { getComputedStyle: () => ({ columnGap: '8px' }) }
+  });
+
+  for (const viewportWidth of [207, 329, 590]) {
+    viewport.clientWidth = viewportWidth;
+    measureCarousel();
+    assert.ok(Math.abs((viewportWidth - width - 8) / width - 0.5) < 1e-10);
+  }
+});
+
 test('exibe nome em negrito e categoria como texto', () => {
   const element = { replaceChildren(...children) { this.children = children; } };
   renderGalleryEntity(element, 'Nome de teste (Categoria 45 anos)');
@@ -76,7 +99,10 @@ test('aplica a hierarquia ao texto cadastrado e preserva datas completas', () =>
     return setCurrentCard;
   })()`, {
     cards: [card], entity, title, distances, competitions, category,
-    copy: { classList: { add: (value) => classes.add(value) } },
+    copy: { classList: {
+      add: (value) => classes.add(value),
+      toggle: (value, enabled) => enabled ? classes.add(value) : classes.delete(value)
+    } },
     measureTitle: {}, measureYear: {},
     modulo: (index, length) => index % length,
     renderGalleryEntity, getGalleryHighlight
@@ -90,6 +116,32 @@ test('aplica a hierarquia ao texto cadastrado e preserva datas completas', () =>
   assert.equal(category.textContent, '11/06/2024');
   assert.equal(distances.hidden, true);
   assert.equal(competitions.hidden, true);
+
+  card.dataset.distance = '3.000 m e 5.000 m';
+  card.dataset.competition = 'Troféu Brasil';
+  setCurrentCard(0);
+  assert.equal(distances.hidden, false);
+  assert.equal(distances.textContent, card.dataset.distance);
+  assert.equal(competitions.hidden, false);
+  assert.equal(competitions.textContent, card.dataset.competition);
+  card.dataset.event = 'Conquista '.repeat(10);
+  setCurrentCard(0);
+  assert.ok(classes.has('is-long-title'));
+  card.dataset.event = 'Título curto';
+  setCurrentCard(0);
+  assert.equal(classes.has('is-long-title'), false);
+
+  Object.assign(card.dataset, {
+    photoId: '415cc65e-1302-4e45-8fa7-a2a6235d0e6e',
+    event: 'Campeão dos 3.000m e 5.000m de Marcha Atlética no 18º Troféu Brasil de Atletismo Máster e Campeonato Catarinense Master.',
+    date: '2026',
+    distance: 'Prova cadastrada',
+    competition: 'Competição cadastrada'
+  });
+  setCurrentCard(0);
+  assert.equal(title.textContent, card.dataset.event);
+  assert.equal(distances.textContent, card.dataset.distance);
+  assert.equal(competitions.textContent, card.dataset.competition);
 });
 
 test('mantém a miniatura ao terminar a expansão e inicia a pausa', () => {

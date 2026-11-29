@@ -12,7 +12,7 @@ const fields = {
     'expectedEndDate', 'description', 'image'
   ],
   videos: ['id', 'title', 'url', 'description', 'createdAt'],
-  fotos: ['id', 'entity', 'event', 'date', 'image', 'createdAt']
+  fotos: ['id', 'entity', 'event', 'distance', 'competition', 'date', 'image', 'createdAt']
 };
 
 export function createPublicSnapshot(database, today = new Date().toISOString().slice(0, 10)) {

@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261128-gallery-management-v6">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261129-gallery-desktop-v2">
 </head>
 <body>
   <header class="site-header site-header--home">
@@ -162,7 +162,7 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261128-gallery-management-v9"></script>
+    <script src="js/main.js?v=20261129-gallery-typography"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261124-news-carousel-return" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261128-gallery-photos"></script>
@@ -253,22 +253,34 @@
     <h1 data-photo-form-heading>Adicione uma foto à galeria:</h1>
     <form class="testimonial-registration__form" id="photoRegistrationForm">
       <div class="testimonial-registration__field">
-        <label for="photo-entity">Nome da entidade</label>
-        <input id="photo-entity" name="entity" type="text" maxlength="200" required>
+        <label for="photo-entity">Entidade</label>
+        <input id="photo-entity" name="entity" type="text" maxlength="200" placeholder="Ex.: Jairo Vieira" aria-describedby="photo-entity-help" required>
+        <p id="photo-entity-help">Nome do atleta ou equipe</p>
       </div>
       <div class="testimonial-registration__field">
-        <label for="photo-event">Conquista(s)</label>
-        <textarea id="photo-event" name="event" rows="1" maxlength="200" aria-describedby="photo-event-help" required></textarea>
-        <p id="photo-event-help">Sugestão: cerca de 80 caracteres, incluindo espaços e pontuação. Limite máximo: 200 caracteres.</p>
+        <label for="photo-event">Título</label>
+        <textarea id="photo-event" name="event" rows="1" maxlength="200" placeholder="Ex.: Campeão na Marcha Atlética" aria-describedby="photo-event-help" required></textarea>
+        <p id="photo-event-help">Descrição principal da conquista</p>
+      </div>
+      <div class="testimonial-registration__field">
+        <label for="photo-distance">Prova</label>
+        <input id="photo-distance" name="distance" type="text" maxlength="200" placeholder="Ex.: 3.000 m e 5.000 m" aria-describedby="photo-distance-help" required>
+        <p id="photo-distance-help">Distância ou modalidade</p>
+      </div>
+      <div class="testimonial-registration__field">
+        <label for="photo-competition">Competição</label>
+        <input id="photo-competition" name="competition" type="text" maxlength="200" placeholder="Ex.: 18º Troféu Brasil de Atletismo Master" aria-describedby="photo-competition-help" required>
+        <p id="photo-competition-help">Nome do campeonato ou evento</p>
       </div>
       <div class="testimonial-registration__field">
         <label for="photo-date">Ano</label>
-        <input id="photo-date" name="date" type="text" inputmode="numeric" pattern="(?!0000)[0-9]{4}" maxlength="4" placeholder="AAAA" required>
+        <input id="photo-date" name="date" type="text" inputmode="numeric" pattern="(?!0000)[0-9]{4}" maxlength="4" placeholder="Ex.: 2026" aria-describedby="photo-date-help" required>
+        <p id="photo-date-help">Ano da conquista</p>
       </div>
       <div class="testimonial-registration__field">
         <label for="photo-file">Foto</label>
         <input id="photo-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required aria-describedby="photo-file-help">
-        <p id="photo-file-help">JPG, PNG ou WEBP, até 2 MB. A foto será pública na galeria.</p>
+        <p id="photo-file-help">Selecione a imagem da conquista<br>JPG, PNG ou WEBP (até 2 MB)</p>
       </div>
       <p class="testimonial-registration__status" role="status" aria-live="polite"></p>
       <div class="testimonial-registration__actions">
@@ -679,8 +691,8 @@
     <section class="card-marquee" aria-labelledby="card-marquee-title">
       <div class="section-heading section-heading--centered">
         <h2 id="card-marquee-title">
-          GALERIA DE FOTOS UCA MASTER<br>
-          Conquistas que fazem parte da nossa história
+          GALERIA DE FOTOS UCA MASTER
+          <span>Conquistas que fazem parte da nossa história</span>
         </h2>
       </div>
 
