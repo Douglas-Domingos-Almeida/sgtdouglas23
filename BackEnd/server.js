@@ -582,6 +582,21 @@ server.use(async (request, response, next) => {
 });
 
 server.use(async (request, response, next) => {
+  if (request.method === 'GET' && request.path === '/admin/noticias') {
+    const session = getSession(request);
+    if (!session || !['admin', 'member'].includes(session.role)) {
+      response.status(401).json({ message: 'Autenticação necessária.' });
+      return;
+    }
+    try {
+      const items = await dataStore.list('noticias');
+      response.setHeader('Cache-Control', 'no-store');
+      response.json(items.filter((item) => ['published', 'scheduled'].includes(item.status)).map(publicNews));
+    } catch (error) {
+      next(error);
+    }
+    return;
+  }
   if (request.method === 'GET' && /^\/noticias\/?$/.test(request.path)) {
     try {
       const items = await dataStore.list('noticias');
@@ -609,6 +624,71 @@ server.use(async (request, response, next) => {
     return;
   }
   next();
+});
+
+server.use(async (request, response, next) => {
+  const match = request.method === 'PATCH' && request.path.match(/^\/noticias\/([^/]+)\/?$/);
+  if (!match) {
+    next();
+    return;
+  }
+  let id;
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    response.status(400).json({ message: 'O identificador informado não é válido.' });
+    return;
+  }
+  const allowedFields = new Set([
+    'title', 'content', 'category', 'publishedAt', 'status', 'excerpt',
+    'coverImage', 'imageAlt', 'imageCaption'
+  ]);
+  if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)
+    || Object.keys(request.body).some((field) => !allowedFields.has(field))) {
+    response.status(400).json({ message: 'Os dados da notícia contêm campos não permitidos.' });
+    return;
+  }
+  try {
+    const articles = await dataStore.list('noticias');
+    const existing = articles.find((item) => String(item.id) === id);
+    if (!existing) {
+      response.status(404).json({ message: 'Notícia não encontrada.' });
+      return;
+    }
+    const article = { ...existing, ...request.body };
+    if (typeof article.title !== 'string' || !article.title.trim() || article.title.length > 180
+      || typeof article.content !== 'string' || !article.content.trim() || article.content.length > 20000
+      || !validCategories.has(article.category) || !article.publishedAt || !isValidIsoDate(article.publishedAt)
+      || !['published', 'scheduled'].includes(article.status)
+      || ['excerpt', 'imageAlt', 'imageCaption'].some((field) => (
+        article[field] !== undefined && typeof article[field] !== 'string'
+      )) || (article.imageCaption || '').length > 240) {
+      response.status(400).json({ message: 'Confira o título, conteúdo, categoria, data e demais dados da notícia.' });
+      return;
+    }
+    if (articles.some((item) => String(item.id) !== id && typeof item.title === 'string'
+      && normalizeTitle(item.title) === normalizeTitle(article.title)
+      && item.publishedAt === article.publishedAt)) {
+      response.status(409).json({ message: 'Já existe uma notícia com este título e data de publicação.' });
+      return;
+    }
+    if (Object.hasOwn(request.body, 'coverImage') && article.coverImage !== existing.coverImage && article.coverImage !== '') {
+      const imageMatch = typeof article.coverImage === 'string'
+        ? article.coverImage.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]*={0,2})$/)
+        : null;
+      if (!imageMatch) {
+        response.status(400).json({ message: 'A imagem deve ser JPG, PNG ou WEBP válida.' });
+        return;
+      }
+      if (Buffer.from(imageMatch[2], 'base64').length > maximumImageSize) {
+        response.status(413).json({ message: 'A imagem deve ter no máximo 2 MB.' });
+        return;
+      }
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 server.use(async (request, response, next) => {

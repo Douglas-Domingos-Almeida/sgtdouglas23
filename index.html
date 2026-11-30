@@ -6,13 +6,14 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261129-gallery-desktop-v2">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261130-menu-three-states-v6">
 </head>
 <body>
-  <header class="site-header site-header--home">
+  <header class="site-header site-header--home site-header--frame-one">
     <div class="site-header__actions">
-      <button class="site-header__menu-toggle" type="button" aria-label="Expandir menu" aria-controls="main-navigation" aria-expanded="false">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button class="site-header__menu-toggle" type="button" aria-label="Abrir barra de ícones" aria-controls="main-navigation" aria-expanded="false">
+        <img class="site-header__menu-emblem" src="imagens/uca-menu-emblem.png" alt="">
+        <svg class="site-header__menu-glyph site-header__menu-glyph--chevron" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 5 17 12 10 19M17 12H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <a class="site-header__brand" href="#home" aria-label="UCA Time Master - início">
         <img class="site-header__brand-logo" src="imagens/uca-menu-emblem.png" alt="">
@@ -64,6 +65,9 @@
           <a class="site-header__submenu-link" href="#cadastro-foto" data-route="cadastro-foto">Fotos</a>
         </div>
       </div>
+      <button class="site-header__frame-collapse" type="button" aria-label="Recolher menu completamente" aria-controls="main-navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <form class="site-search" id="site-search" role="search" aria-label="Pesquisar no site" hidden>
       <input class="site-search__input" id="site-search-input" name="q" type="search" placeholder="Pesquisar no site..." aria-label="Pesquisar no site" autocomplete="off">
@@ -162,9 +166,9 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261129-gallery-typography"></script>
+    <script src="js/main.js?v=20261130-menu-three-states"></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
-    <script src="js/news.js?v=20261124-news-carousel-return" defer></script>
+    <script src="js/news.js?v=20261130-news-management-v3" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261128-gallery-photos"></script>
     <script type="module" src="js/competitions.js?v=20261126-competition-carousel-auto"></script>
 
@@ -381,11 +385,27 @@
 
           <p class="news-registration__status" id="newsRegistrationStatus" role="status" aria-live="polite"></p>
           <div class="news-registration__actions">
-            <a class="button button--secondary" href="#noticias" data-route="noticias">Cancelar</a>
+            <a class="button button--secondary" href="#noticias" data-news-cancel>Cancelar</a>
             <button class="button button--primary" type="submit">Publicar notícia</button>
           </div>
         </form>
       </section>
+      <section class="news-registration__card photo-manager news-manager" aria-labelledby="news-manager-title">
+        <h2 id="news-manager-title">Gerenciamento de Notícias</h2>
+        <p class="photo-manager__status" data-news-list-status role="status" aria-live="polite">Carregando notícias...</p>
+        <button class="button button--secondary" type="button" data-news-list-retry hidden>Tentar novamente</button>
+        <ul class="photo-manager__list" data-news-list></ul>
+      </section>
+      <dialog class="testimonial-editor photo-manager__dialog" aria-labelledby="news-delete-title" aria-describedby="news-delete-description">
+        <h2 id="news-delete-title">Excluir notícia?</h2>
+        <p id="news-delete-description">Tem certeza de que deseja excluir esta notícia?</p>
+        <p data-news-delete-name></p>
+        <p data-news-delete-status role="status" aria-live="polite"></p>
+        <div class="testimonial-editor__actions">
+          <button class="button button--secondary" type="button" data-news-delete-cancel>Cancelar</button>
+          <button class="button button--primary" type="button" data-news-delete-confirm>Confirmar exclusão</button>
+        </div>
+      </dialog>
     </div>
   </main>
 

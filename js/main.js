@@ -2903,12 +2903,14 @@ document.addEventListener('DOMContentLoaded', () => {
   desktopVideoQuery.addEventListener('change', updateResponsiveVideoSources);
 
   const menuToggle = document.querySelector('.site-header__menu-toggle');
+  const menuCollapseToggle = document.querySelector('.site-header__frame-collapse');
   const mainNavigation = document.querySelector('.site-header__navigation');
   const submenus = document.querySelectorAll('.site-header__submenu');
   const accountMenuToggle = document.querySelector('[data-account-menu-toggle]');
   const accountMenu = document.getElementById('account-registration-submenu');
   const accountContainer = accountMenuToggle?.closest('.site-header__account');
   const athleteSearchForm = document.querySelector('.athlete-profile__form');
+  let closeMenuSearch = () => {};
 
   const closeAccountMenu = () => {
     if (!accountMenuToggle || !accountMenu) return;
@@ -2983,31 +2985,57 @@ document.addEventListener('DOMContentLoaded', () => {
   if (athleteSearchForm) initAthleteSearch(athleteSearchForm);
 
   const header = menuToggle?.closest('.site-header--home');
-  if (menuToggle && mainNavigation && header) {
-    const closeMenu = (restoreFocus = false) => {
-      header.classList.remove('site-header--expanded');
-      setSubmenuOpen(false);
-      closeAccountMenu();
-      menuToggle.setAttribute('aria-expanded', 'false');
-      menuToggle.setAttribute('aria-label', 'Expandir menu');
+  if (menuToggle && menuCollapseToggle && mainNavigation && header) {
+    const getMenuFrame = () => {
+      if (header.classList.contains('site-header--frame-one')) return 'one';
+      if (header.classList.contains('site-header--expanded')) return 'three';
+      return 'two';
+    };
+
+    const setMenuFrame = (frame, restoreFocus = false) => {
+      const isFrameOne = frame === 'one';
+      const isFrameThree = frame === 'three';
+
+      if (!isFrameThree) {
+        setSubmenuOpen(false);
+        closeAccountMenu();
+      }
+      if (isFrameOne) closeMenuSearch();
+
+      header.classList.toggle('site-header--frame-one', isFrameOne);
+      header.classList.toggle('site-header--expanded', isFrameThree);
+      menuToggle.setAttribute('aria-expanded', String(isFrameThree));
+      menuToggle.setAttribute('aria-label', isFrameOne
+        ? 'Abrir barra de ícones'
+        : isFrameThree
+          ? 'Recolher para a barra de ícones'
+          : 'Expandir menu completo');
+      menuCollapseToggle.setAttribute('aria-expanded', String(frame === 'two'));
 
       if (restoreFocus) menuToggle.focus();
     };
 
     menuToggle.addEventListener('click', () => {
-      const isOpen = !header.classList.contains('site-header--expanded');
-      if (!isOpen) {
-        closeMenu(true);
-        return;
-      }
-      header.classList.add('site-header--expanded');
-      menuToggle.setAttribute('aria-expanded', String(isOpen));
-      menuToggle.setAttribute('aria-label', 'Recolher menu');
+      const frame = getMenuFrame();
+      if (frame === 'one') setMenuFrame('two');
+      else if (frame === 'three') setMenuFrame('two', true);
+      else setMenuFrame('three');
     });
 
-    mainNavigation.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') closeMenu(true);
+    menuCollapseToggle.addEventListener('click', () => {
+      if (getMenuFrame() === 'two') setMenuFrame('one', true);
     });
+
+    const handleMenuEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      const frame = getMenuFrame();
+      if (frame === 'three') setMenuFrame('two', true);
+      else if (frame === 'two') setMenuFrame('one', true);
+    };
+
+    menuToggle.addEventListener('keydown', handleMenuEscape);
+    menuCollapseToggle.addEventListener('keydown', handleMenuEscape);
+    mainNavigation.addEventListener('keydown', handleMenuEscape);
   }
 
   const updateNavigationSelection = () => {
@@ -3045,6 +3073,7 @@ document.addEventListener('DOMContentLoaded', () => {
         searchToggle.focus();
       }
     };
+    closeMenuSearch = () => setSearchOpen(false, false, false);
 
     const findMatch = (term) => {
       const view = document.querySelector('main.page__view:not(.page__view--hidden)') || document.querySelector('main');

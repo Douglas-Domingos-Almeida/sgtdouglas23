@@ -22,6 +22,18 @@
   const newsTitleInput = document.getElementById('newsTitle');
   const newsContentInput = document.getElementById('newsContent');
   const imageUploadLabel = document.querySelector('[data-news-upload-label]');
+  const newsManager = document.querySelector('.news-manager');
+  const newsList = newsManager?.querySelector('[data-news-list]');
+  const newsListStatus = newsManager?.querySelector('[data-news-list-status]');
+  const newsListRetry = newsManager?.querySelector('[data-news-list-retry]');
+  const newsDeleteDialog = document.querySelector('[aria-labelledby="news-delete-title"]');
+  const newsDeleteName = newsDeleteDialog?.querySelector('[data-news-delete-name]');
+  const newsDeleteStatus = newsDeleteDialog?.querySelector('[data-news-delete-status]');
+  const newsDeleteConfirm = newsDeleteDialog?.querySelector('[data-news-delete-confirm]');
+  const newsDeleteCancel = newsDeleteDialog?.querySelector('[data-news-delete-cancel]');
+  const newsSubmit = newsRegistrationForm?.querySelector('[type="submit"]');
+  const newsCancel = newsRegistrationForm?.querySelector('[data-news-cancel]');
+  const newsHeading = document.getElementById('news-registration-title');
   const previewCovers = {
     'noticia-001': {
       src: '/imagens/noticias/imagem(1).jpg',
@@ -85,6 +97,11 @@
   let publishedNews = [];
   let unavailableCoverCount = 0;
   let selectedImageData = '';
+  let editingNews = null;
+  let deletingNews = null;
+  let newsBusy = false;
+  let imageRequest = 0;
+  let newsListRequest = 0;
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let homeCarouselItems = [];
   let homeCarouselIndex = 0;
@@ -733,11 +750,24 @@
   }
 
   function clearImageSelection() {
+    imageRequest += 1;
     selectedImageData = '';
     if (newsImageInput) newsImageInput.value = '';
     if (newsImagePreviewImage) newsImagePreviewImage.removeAttribute('src');
     if (newsImagePreview) newsImagePreview.hidden = true;
     if (imageUploadLabel) imageUploadLabel.textContent = 'Adicionar imagem';
+    if (newsSubmit && !newsBusy) newsSubmit.disabled = false;
+  }
+
+  function showSelectedImage(image) {
+    selectedImageData = image || '';
+    if (image) {
+      newsImagePreviewImage.src = resolveAsset(image);
+      newsImagePreview.hidden = false;
+      if (imageUploadLabel) imageUploadLabel.textContent = 'Substituir imagem';
+    } else {
+      clearImageSelection();
+    }
   }
 
   function readImageFile(file) {
@@ -764,14 +794,10 @@
         const result = String(reader.result || '');
         const base64 = result.slice(result.indexOf(',') + 1);
         const imageData = `data:${expectedMime};base64,${base64}`;
-        newsImagePreviewImage.onload = () => {
-          selectedImageData = imageData;
-          newsImagePreview.hidden = false;
-          if (imageUploadLabel) imageUploadLabel.textContent = 'Substituir imagem';
-          resolve();
-        };
-        newsImagePreviewImage.onerror = () => reject(new Error('O arquivo selecionado não contém uma imagem válida.'));
-        newsImagePreviewImage.src = imageData;
+        const probe = new Image();
+        probe.onload = () => resolve(imageData);
+        probe.onerror = () => reject(new Error('O arquivo selecionado não contém uma imagem válida.'));
+        probe.src = imageData;
       });
       reader.readAsDataURL(file);
     });
@@ -791,12 +817,12 @@
     return `${slug || 'noticia'}-${id.slice(0, 8)}`;
   }
 
-  async function saveNewsRecord(article) {
+  async function saveNewsRecord(article, id = '') {
     let response;
     try {
       if (!window.UcaAdminAuth) throw new Error('O módulo de autenticação administrativa não está disponível.');
-      response = await window.UcaAdminAuth.request(newsApi, {
-        method: 'POST',
+      response = await window.UcaAdminAuth.request(id ? `${newsApi}/${encodeURIComponent(id)}` : newsApi, {
+        method: id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(article)
       });
@@ -820,23 +846,252 @@
   newsImageInput?.addEventListener('change', async () => {
     const file = newsImageInput.files?.[0];
     if (!file) return;
+    const requestId = ++imageRequest;
+    newsSubmit.disabled = true;
+    setNewsRegistrationStatus('Processando imagem...');
 
     try {
-      await readImageFile(file);
+      const image = await readImageFile(file);
+      if (requestId !== imageRequest) return;
+      showSelectedImage(image);
       setNewsRegistrationStatus('', '');
     } catch (error) {
-      clearImageSelection();
+      if (requestId !== imageRequest) return;
+      newsImageInput.value = '';
       setNewsRegistrationStatus(error.message, 'error');
+    } finally {
+      if (requestId === imageRequest && !newsBusy) newsSubmit.disabled = false;
     }
   });
 
   document.querySelector('[data-news-remove-image]')?.addEventListener('click', () => {
     clearImageSelection();
-    setNewsRegistrationStatus('Imagem removida. A notícia será publicada sem imagem.');
+    setNewsRegistrationStatus('Imagem removida. Salve a notícia para confirmar a alteração.');
+  });
+
+  function resetNewsForm() {
+    editingNews = null;
+    newsRegistrationForm.reset();
+    newsPublicationDate.value = getTodayIsoDate();
+    clearImageSelection();
+    newsHeading.textContent = 'Cadastrar Notícia';
+    newsSubmit.textContent = 'Publicar notícia';
+  }
+
+  let disabledNewsControls = [];
+  function setNewsBusy(busy) {
+    newsBusy = busy;
+    if (busy) {
+      disabledNewsControls = [...newsRegistrationForm.querySelectorAll('input, select, textarea, button')]
+        .map((control) => [control, control.disabled]);
+      disabledNewsControls.forEach(([control]) => { control.disabled = true; });
+    } else {
+      disabledNewsControls.forEach(([control, disabled]) => { control.disabled = disabled; });
+      disabledNewsControls = [];
+    }
+    newsList?.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
+    if (newsDeleteConfirm) newsDeleteConfirm.disabled = busy;
+    if (newsDeleteCancel) newsDeleteCancel.disabled = busy;
+  }
+
+  async function updatePublicNews(article, id) {
+    newsItems = newsItems.filter((item) => String(item.id) !== String(id));
+    if (article) newsItems.push(article);
+    const candidates = newsItems.filter((item) => isReadyForPublication(item) && isPubliclyAvailable(item));
+    const available = await Promise.all(candidates.map(async (item) => {
+      try {
+        return await hasAvailableCover(item);
+      } catch (error) {
+        console.error('Não foi possível verificar a imagem da notícia.', error);
+        return false;
+      }
+    }));
+    unavailableCoverCount = available.filter((value) => !value).length;
+    publishedNews = sortByPublicationDate(candidates.filter((_, index) => available[index]));
+    populateFilters();
+    renderHome();
+    renderListing();
+    if (window.location.hash.startsWith('#noticia/')) renderArticle();
+    homeGrid.setAttribute('aria-busy', 'false');
+    listingGrid.setAttribute('aria-busy', 'false');
+  }
+
+  function editNews(article) {
+    if (newsBusy) return;
+    editingNews = article;
+    newsRegistrationForm.reset();
+    clearImageSelection();
+    newsTitleInput.value = article.title;
+    newsContentInput.value = article.content;
+    newsRegistrationForm.elements.namedItem('category').value = article.category;
+    newsPublicationDate.value = parsePublicationDate(article.publishedAt)?.toISOString().slice(0, 10) || '';
+    newsImageCaption.value = article.imageCaption || '';
+    showSelectedImage(article.coverImage);
+    newsHeading.textContent = 'Editar Notícia';
+    newsSubmit.textContent = 'Salvar alterações';
+    setNewsRegistrationStatus('Edite os dados e salve as alterações. A imagem atual será mantida se não for removida ou substituída.');
+    newsTitleInput.focus();
+  }
+
+  function renderNewsList(articles) {
+    newsList.replaceChildren();
+    for (const article of sortByPublicationDate(articles)) {
+      if (!article || !['string', 'number'].includes(typeof article.id)
+        || typeof article.title !== 'string' || typeof article.content !== 'string'
+        || typeof article.category !== 'string' || typeof article.publishedAt !== 'string'
+        || !['published', 'scheduled'].includes(article.status)) {
+        throw new Error('A lista contém dados de notícia inválidos.');
+      }
+      const item = document.createElement('li');
+      item.className = 'photo-manager__item';
+      let image;
+      if (article.coverImage) {
+        image = document.createElement('img');
+        image.src = resolveAsset(article.coverImage);
+        image.alt = '';
+        image.loading = 'lazy';
+        image.addEventListener('error', () => {
+          const placeholder = document.createElement('span');
+          placeholder.className = 'news-manager__placeholder';
+          placeholder.textContent = 'Imagem indisponível';
+          image.replaceWith(placeholder);
+        }, { once: true });
+      } else {
+        image = document.createElement('span');
+        image.className = 'news-manager__placeholder';
+        image.textContent = 'Sem imagem';
+      }
+      const details = document.createElement('div');
+      details.className = 'photo-manager__details';
+      const title = document.createElement('h3');
+      title.textContent = article.title;
+      const date = document.createElement('p');
+      date.textContent = `Data: ${formatPublicationDate(article.publishedAt)}`;
+      const status = document.createElement('p');
+      status.textContent = `Status: ${isPubliclyAvailable(article) ? 'Publicada' : 'Agendada'}`;
+      details.append(title, date, status);
+      const actions = document.createElement('div');
+      actions.className = 'photo-manager__actions';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'button button--secondary';
+      edit.textContent = 'Editar';
+      edit.disabled = newsBusy;
+      edit.setAttribute('aria-label', `Editar notícia: ${article.title}`);
+      edit.addEventListener('click', () => editNews(article));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'button button--secondary';
+      remove.textContent = 'Excluir';
+      remove.disabled = newsBusy;
+      remove.setAttribute('aria-label', `Excluir notícia: ${article.title}`);
+      remove.addEventListener('click', () => {
+        if (newsBusy) return;
+        deletingNews = article;
+        newsDeleteName.textContent = article.title;
+        newsDeleteStatus.textContent = '';
+        newsDeleteDialog.showModal();
+        newsDeleteCancel.focus();
+      });
+      actions.append(edit, remove);
+      item.append(image, details, actions);
+      newsList.append(item);
+    }
+    newsListStatus.textContent = articles.length
+      ? `${articles.length} notícia(s) cadastrada(s).`
+      : 'Nenhuma notícia cadastrada. Publique a primeira usando o formulário acima.';
+  }
+
+  async function loadNewsList() {
+    const requestId = ++newsListRequest;
+    newsListStatus.textContent = 'Carregando notícias...';
+    newsListRetry.hidden = true;
+    try {
+      const response = await window.UcaAdminAuth.request(new URL('/admin/noticias', apiBaseUrl).href, {
+        headers: { Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (!response.ok) throw new Error(`O serviço respondeu com HTTP ${response.status}.`);
+      const articles = await response.json();
+      if (!Array.isArray(articles)) throw new Error('A lista de notícias recebida é inválida.');
+      if (requestId !== newsListRequest) return false;
+      renderNewsList(articles);
+      return true;
+    } catch (error) {
+      console.error('Não foi possível carregar as notícias cadastradas.', error);
+      if (requestId !== newsListRequest) return false;
+      newsList.replaceChildren();
+      newsListStatus.textContent = `Não foi possível carregar as notícias: ${error.message}`;
+      newsListRetry.hidden = false;
+      return false;
+    }
+  }
+
+  async function loadNewsListForRoute() {
+    if (window.location.hash !== '#cadastro-noticia' || !newsManager || publicSnapshot) return;
+    if (!window.UcaAdminAuth) {
+      newsListStatus.textContent = 'O módulo de autenticação administrativa não está disponível.';
+      newsListRetry.hidden = false;
+      return;
+    }
+    const authorized = await window.UcaAdminAuth.requireRegistration();
+    if (authorized && window.location.hash === '#cadastro-noticia') await loadNewsList();
+  }
+
+  newsListRetry?.addEventListener('click', loadNewsListForRoute);
+  newsDeleteCancel?.addEventListener('click', () => newsDeleteDialog.close());
+  newsDeleteDialog?.addEventListener('cancel', (event) => { if (newsBusy) event.preventDefault(); });
+  newsDeleteDialog?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    if (!newsBusy) newsDeleteDialog.close();
+  });
+  newsDeleteDialog?.addEventListener('close', () => { deletingNews = null; });
+  newsDeleteConfirm?.addEventListener('click', async () => {
+    if (!deletingNews || newsBusy) return;
+    const id = deletingNews.id;
+    setNewsBusy(true);
+    newsDeleteStatus.textContent = 'Excluindo notícia...';
+    try {
+      const response = await window.UcaAdminAuth.request(`${newsApi}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || `O serviço respondeu com HTTP ${response.status}.`);
+      newsDeleteDialog.close();
+      if (editingNews && String(editingNews.id) === String(id)) resetNewsForm();
+      await updatePublicNews(null, id);
+      const listUpdated = await loadNewsList();
+      setNewsRegistrationStatus(listUpdated
+        ? 'Notícia excluída do banco e do Blog Últimas Notícias.'
+        : 'Notícia excluída, mas a lista não foi atualizada; use Tentar novamente.');
+      newsHeading.focus();
+    } catch (error) {
+      console.error('Não foi possível excluir a notícia.', error);
+      newsDeleteStatus.textContent = `Não foi possível excluir a notícia: ${error.message}`;
+    } finally {
+      setNewsBusy(false);
+    }
+  });
+  window.addEventListener('hashchange', loadNewsListForRoute);
+  window.addEventListener('uca-admin-auth-change', loadNewsListForRoute);
+  if (newsManager) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadNewsListForRoute, { once: true });
+    else loadNewsListForRoute();
+  }
+
+  newsCancel?.addEventListener('click', (event) => {
+    if (newsBusy) {
+      event.preventDefault();
+      return;
+    }
+    if (!editingNews) return;
+    event.preventDefault();
+    resetNewsForm();
+    setNewsRegistrationStatus('Edição cancelada.');
+    newsSubmit.focus();
   });
 
   newsRegistrationForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (newsBusy || newsSubmit.disabled) return;
     const title = newsTitleInput.value.trim();
     const content = newsContentInput.value.trim();
     if (!title || !content) {
@@ -845,7 +1100,7 @@
       return;
     }
 
-    const id = createNewsId();
+    const id = editingNews?.id || createNewsId();
     const publishedAt = newsPublicationDate.value;
     if (!parsePublicationDate(publishedAt)) {
       setNewsRegistrationStatus('Informe uma data de publicação válida.', 'error');
@@ -854,53 +1109,46 @@
     }
 
     const article = {
-      id,
-      slug: makeNewsSlug(title, id),
       title,
       excerpt: content.replace(/\s+/g, ' ').slice(0, 240),
       publishedAt,
       category: newsRegistrationForm.elements.namedItem('category').value,
-      author: 'UCA Master',
       coverImage: selectedImageData,
-      imageAlt: selectedImageData ? title : '',
+      imageAlt: selectedImageData ? (selectedImageData === editingNews?.coverImage ? editingNews.imageAlt || '' : title) : '',
       imageCaption: newsImageCaption.value.trim(),
-      imageCredit: '',
       content,
       status: publishedAt > getTodayIsoDate() ? 'scheduled' : 'published'
     };
-    const submitButton = newsRegistrationForm.querySelector('[type="submit"]');
-    submitButton.disabled = true;
+    if (!editingNews) Object.assign(article, {
+      id, slug: makeNewsSlug(title, id), author: 'UCA Master', imageCredit: ''
+    });
+    const wasEditing = Boolean(editingNews);
+    setNewsBusy(true);
     setNewsRegistrationStatus('Salvando notícia...');
 
     try {
-      const savedArticle = await saveNewsRecord(article);
-      newsItems.push(savedArticle);
-      if (isPubliclyAvailable(savedArticle)) publishedNews = sortByPublicationDate([...publishedNews, savedArticle]);
-      populateFilters();
-      renderHome();
-      renderListing();
-      homeGrid.setAttribute('aria-busy', 'false');
-      listingGrid.setAttribute('aria-busy', 'false');
+      const savedArticle = await saveNewsRecord(article, wasEditing ? id : '');
+      await updatePublicNews(savedArticle, id);
       const isScheduled = savedArticle.status === 'scheduled';
+      resetNewsForm();
+      const listUpdated = await loadNewsList();
       setNewsRegistrationStatus(
         isScheduled
           ? `Notícia agendada para ${formatPublicationDate(savedArticle.publishedAt)}. Ela será exibida publicamente na data definida.`
-          : 'Notícia publicada e adicionada ao Blog Últimas Notícias.'
+          : wasEditing ? 'Alterações salvas na notícia e no Blog Últimas Notícias.' : 'Notícia publicada e adicionada ao Blog Últimas Notícias.'
       );
+      if (!listUpdated) newsRegistrationStatus.append(' A lista não foi atualizada; use Tentar novamente.');
       if (!isScheduled) {
         const articleLink = document.createElement('a');
         articleLink.href = makeSlugHref(savedArticle.slug, savedArticle.id);
         articleLink.textContent = ' Ver notícia completa.';
         newsRegistrationStatus.append(articleLink);
       }
-      newsRegistrationForm.reset();
-      if (newsPublicationDate) newsPublicationDate.value = getTodayIsoDate();
-      clearImageSelection();
     } catch (error) {
-      console.error('Falha ao cadastrar a notícia.', error);
+      console.error('Falha ao salvar a notícia.', error);
       setNewsRegistrationStatus(error.message || 'Não foi possível salvar a notícia. Tente novamente.', 'error');
     } finally {
-      submitButton.disabled = false;
+      setNewsBusy(false);
     }
   });
 

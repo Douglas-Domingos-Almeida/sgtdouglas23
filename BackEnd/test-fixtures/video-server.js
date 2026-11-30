@@ -4,6 +4,7 @@ const registration = require('../associados-registration');
 
 const videos = [];
 const photos = [];
+const news = [];
 let photoSequence = 0;
 if (process.env.UCA_TEST_VIDEO_URL) {
   videos.push({
@@ -13,28 +14,33 @@ if (process.env.UCA_TEST_VIDEO_URL) {
 }
 MysqlStore.prototype.initialize = async function initialize() {};
 MysqlStore.prototype.list = async function list(collection) {
-  return collection === 'videos' ? videos : collection === 'fotos' ? photos : [];
+  return collection === 'videos' ? videos : collection === 'fotos' ? photos : collection === 'noticias' ? news : [];
 };
 MysqlStore.prototype.create = async function create(collection, record) {
+  if (collection === 'noticias') {
+    news.push({ ...record });
+    return { ...record };
+  }
   const created = { ...record, id: `${collection}-${collection === 'fotos' ? photoSequence++ : videos.length}` };
   (collection === 'fotos' ? photos : videos).push(created);
   return created;
 };
 MysqlStore.prototype.get = async function get(collection, id) {
-  return collection === 'fotos' ? photos.find((photo) => photo.id === id) || null : null;
+  const items = collection === 'fotos' ? photos : collection === 'noticias' ? news : [];
+  return items.find((item) => String(item.id) === String(id)) || null;
 };
 MysqlStore.prototype.update = async function update(collection, id, record) {
-  if (collection !== 'fotos') return null;
-  const index = photos.findIndex((photo) => photo.id === id);
+  const items = collection === 'fotos' ? photos : collection === 'noticias' ? news : [];
+  const index = items.findIndex((item) => String(item.id) === String(id));
   if (index < 0) return null;
-  photos[index] = { ...record, id };
-  return photos[index];
+  items[index] = { ...record, id };
+  return items[index];
 };
 MysqlStore.prototype.delete = async function remove(collection, id) {
-  if (collection !== 'fotos') return false;
-  const index = photos.findIndex((photo) => photo.id === id);
+  const items = collection === 'fotos' ? photos : collection === 'noticias' ? news : [];
+  const index = items.findIndex((item) => String(item.id) === String(id));
   if (index < 0) return false;
-  photos.splice(index, 1);
+  items.splice(index, 1);
   return true;
 };
 MysqlStore.prototype.createVideoUpload = async function createVideoUpload(record) {

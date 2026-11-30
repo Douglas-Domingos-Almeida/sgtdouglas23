@@ -187,6 +187,9 @@ para uma data futura, fontes editoriais de notícias e o banco completo não sã
 
 O site lê essa cópia sem conectar à API local. Login e cadastros ficam desabilitados;
 alterações locais só aparecem online após executar o build novamente e republicar.
+No cadastro de notícias local, **Gerenciamento de Notícias** permite editar ou excluir
+publicações e notícias agendadas. A edição mantém o endereço da notícia; a exclusão
+exige confirmação. Essas alterações também exigem nova publicação do site estático.
 Os arquivos de vídeos enviados são copiados para `dist/video-files`; o build falha
 se algum arquivo associado estiver ausente. Faça backup do diretório de uploads
 junto com o banco MySQL e verifique os limites de armazenamento da hospedagem.

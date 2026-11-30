@@ -268,6 +268,64 @@ test('edição e exclusão de fotografias exigem autorização e alteram apenas 
   assert.equal((await request('DELETE', url)).status, 404);
 });
 
+test('gerenciamento de notícias preserva dados, valida alterações e protege agendamentos', async () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII=';
+  const login = await fetch(`${base}/auth/login`, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'test', password: 'test' })
+  });
+  const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+  const headers = { Cookie: cookie, 'X-CSRF-Token': (await login.json()).csrfToken };
+  const request = (method, url, body, auth = headers) => fetch(`${base}${url}`, {
+    method, headers: { Origin: origin, 'Content-Type': 'application/json', ...auth },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const article = {
+    id: 'news-test', slug: 'url-original', title: 'Notícia de teste', content: 'Conteúdo original',
+    category: 'Competições', publishedAt: '2020-01-01', status: 'published',
+    coverImage: image, imageCaption: 'Legenda', author: 'Autoria original', imageCredit: 'Crédito'
+  };
+  assert.equal((await request('GET', '/admin/noticias', undefined, {})).status, 401);
+  assert.equal((await request('POST', '/noticias', article)).status, 201);
+  const other = { ...article, id: 'news-test-other', slug: 'outra-url', title: 'Outra notícia' };
+  assert.equal((await request('POST', '/noticias', other)).status, 201);
+  assert.equal((await request('PATCH', '/noticias/news-test', { title: 'Novo' }, {})).status, 401);
+  assert.equal((await request('PATCH', '/noticias/news-test', { title: 'Novo' }, { Cookie: cookie })).status, 403);
+  assert.equal((await request('DELETE', '/noticias/news-test', undefined, { Cookie: cookie })).status, 403);
+  for (const invalid of [{ id: 'outra' }, { title: '' }, { category: 'Inválida' },
+    { publishedAt: '2026-02-31' }, { status: 'draft' }, { coverImage: 'https://example.test/image.png' }]) {
+    assert.equal((await request('PATCH', '/noticias/news-test', invalid)).status, 400);
+  }
+  assert.equal((await request('PATCH', '/noticias/news-test', { title: other.title })).status, 409);
+  const editedResponse = await request('PATCH', '/noticias/news-test', {
+    title: 'Notícia editada', content: 'Conteúdo atualizado', category: 'Eventos e comunicados',
+    publishedAt: '2020-02-01', excerpt: 'Conteúdo atualizado', imageCaption: 'Nova legenda'
+  });
+  assert.equal(editedResponse.status, 200);
+  const edited = await editedResponse.json();
+  assert.equal(edited.id, article.id);
+  assert.equal(edited.slug, article.slug);
+  assert.equal(edited.coverImage, image);
+  assert.equal(edited.author, article.author);
+  assert.equal(edited.imageCredit, article.imageCredit);
+  let visible = await (await request('GET', '/noticias', undefined, {})).json();
+  assert.equal(visible.filter((item) => item.id === article.id).length, 1);
+  assert.equal(visible.find((item) => item.id === article.id).title, 'Notícia editada');
+  assert.equal((await request('PATCH', '/noticias/news-test', {
+    publishedAt: '2999-01-01', status: 'scheduled', coverImage: ''
+  })).status, 200);
+  visible = await (await request('GET', '/noticias', undefined, {})).json();
+  assert.ok(!visible.some((item) => item.id === article.id));
+  const managed = await (await request('GET', '/admin/noticias')).json();
+  assert.equal(managed.find((item) => item.id === article.id).status, 'scheduled');
+  assert.equal((await request('DELETE', '/noticias/news-test')).status, 200);
+  assert.equal((await request('DELETE', '/noticias/news-test')).status, 404);
+  const remaining = await (await request('GET', '/admin/noticias')).json();
+  assert.ok(!remaining.some((item) => item.id === article.id));
+  assert.equal(remaining.find((item) => item.id === other.id).title, other.title);
+  assert.equal((await request('DELETE', '/noticias/news-test-other')).status, 200);
+});
+
 test('salva prova e competição e mantém compatibilidade com fotos antigas', async () => {
   const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0u0AAAAASUVORK5CYII=';
   const login = await fetch(`${base}/auth/login`, {
