@@ -1,0 +1,982 @@
+{
+  "generated_at": "2026-12-01T23:15:09Z",
+  "modules": [
+    {
+      "name": "noticias",
+      "path": "js/news.js + BackEnd/server.js",
+      "purpose": "Gerenciar e exibir notícias estáticas e armazenadas, com publicação agendada e edição administrativa.",
+      "primary_files": [
+        "js/news.js",
+        "js/news-data.js",
+        "conteudo/noticias/*.md",
+        "BackEnd/server.js",
+        "BackEnd/public-news.js",
+        "BackEnd/mysql-store.js",
+        "scripts/public-snapshot.js",
+        "index.html",
+        "html/index.html"
+      ],
+      "functions": [
+        {
+          "name": "parseMetadata",
+          "file": "js/news.js",
+          "params": ["source: string", "fileName: string"],
+          "returns": "registro de notícia parseado",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "isPubliclyAvailable",
+          "file": "js/news.js",
+          "params": ["item: Noticia"],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "renderArticleBody",
+          "file": "js/news.js",
+          "params": ["container: Element", "markdown: string"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "saveNewsRecord",
+          "file": "js/news.js",
+          "params": ["article: Noticia", "id?: string"],
+          "returns": "Promise<Noticia>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "isVisibleNews",
+          "file": "BackEnd/public-news.js",
+          "params": ["item: Noticia", "today?: string"],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "publicNews",
+          "file": "BackEnd/public-news.js",
+          "params": ["item: Noticia"],
+          "returns": "Noticia com campos públicos",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Noticia",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "slug", "type": "string", "required": true },
+            { "name": "title", "type": "string", "required": true },
+            { "name": "content", "type": "string", "required": true },
+            { "name": "category", "type": "string", "required": true },
+            { "name": "publishedAt", "type": "date string YYYY-MM-DD", "required": true },
+            { "name": "status", "type": "published | scheduled (legacy: draft)", "required": true },
+            { "name": "excerpt", "type": "string", "required": false },
+            { "name": "author", "type": "string", "required": false },
+            { "name": "coverImage", "type": "string (URL, path or data URL)", "required": false },
+            { "name": "imageAlt", "type": "string", "required": false },
+            { "name": "imageCaption", "type": "string", "required": false },
+            { "name": "imageCredit", "type": "string", "required": false }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Uma notícia só é exposta publicamente quando publicada ou agendada para uma data válida que já chegou.",
+          "location": "BackEnd/public-news.js:4",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O cadastro exige identificador, slug, título, conteúdo, categoria, data e status; título/data normalizados não podem duplicar outro registro.",
+          "location": "BackEnd/server.js:695",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mutações administrativas exigem sessão autorizada e token CSRF.",
+          "location": "BackEnd/server.js:338",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Rascunhos das fontes Markdown são tratados como prévias pela interface, mas não pela API pública.",
+          "location": "js/news.js:1184",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "UCAUtils",
+        "MysqlStore",
+        "Express/json-server",
+        "Markdown local/embutido"
+      ],
+      "algorithms": [
+        "Normalização de título para unicidade, removendo diacríticos e ignorando caixa.",
+        "Elegibilidade de publicação por status e data civil, com reavaliação periódica de agendamentos.",
+        "Parser restrito de Markdown que cria elementos DOM e filtra protocolos de links."
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "competicoes",
+      "path": "js/competitions.js + BackEnd/server.js",
+      "purpose": "Exibir competições nacionais e internacionais em carrosséis e administrar os registros por CRUD.",
+      "primary_files": [
+        "js/competitions.js",
+        "BackEnd/server.js",
+        "BackEnd/mysql-store.js",
+        "index.html",
+        "BackEnd/test/server.test.js",
+        "scripts/competition-carousel.test.js"
+      ],
+      "functions": [
+        {
+          "name": "getCompetitionValidationError",
+          "file": "BackEnd/server.js",
+          "params": ["competition: object"],
+          "returns": "string de erro ou string vazia",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "requestApi",
+          "file": "js/competitions.js",
+          "params": ["url: string", "options?: RequestInit"],
+          "returns": "Promise<JSON | null>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "updateCarousel",
+          "file": "js/competitions.js",
+          "params": ["carousel: Element"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "moveCarousel",
+          "file": "js/competitions.js",
+          "params": ["carousel: Element", "direction: number", "automatic?: boolean"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "loadCompetitions",
+          "file": "js/competitions.js",
+          "params": [],
+          "returns": "Promise<boolean>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Competicao",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "category", "type": "Nacional | Internacional", "required": true },
+            { "name": "enrollmentStatus", "type": "open | closed", "required": true },
+            { "name": "expectedDate", "type": "date string YYYY-MM-DD", "required": false },
+            { "name": "expectedEndDate", "type": "date string YYYY-MM-DD", "required": false },
+            { "name": "description", "type": "string", "required": false },
+            { "name": "image", "type": "PNG/JPEG data URL", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Se expectedEndDate for enviado, ambas as datas devem estar vazias ou válidas em conjunto, com a data final igual ou posterior à inicial; payloads legados sem expectedEndDate são aceitos.",
+          "location": "BackEnd/server.js:113",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "A imagem deve ser PNG/JPEG válida e ter no máximo 2 MiB.",
+          "location": "BackEnd/server.js:117",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Nome normalizado não pode se repetir dentro da mesma categoria.",
+          "location": "BackEnd/server.js:802",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Os carrosséis são separados por categoria e a rotação automática depende de visibilidade, hover, estado do documento e preferência de movimento reduzido.",
+          "location": "js/competitions.js:245",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "MysqlStore",
+        "Express/json-server",
+        "IntersectionObserver",
+        "prefers-reduced-motion"
+      ],
+      "algorithms": [
+        "Layout de pilha circular por distância modular ao índice ativo.",
+        "Autoplay com pausa por visibilidade/hover e restauração do tempo de animação restante.",
+        "Normalização de nome e unicidade por categoria."
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "depoimentos",
+      "path": "js/main.js + BackEnd/server.js",
+      "purpose": "Exibir, pesquisar, cadastrar, editar e excluir depoimentos; apresentar detalhes e compartilhamento.",
+      "primary_files": [
+        "js/main.js",
+        "index.html",
+        "BackEnd/server.js",
+        "BackEnd/mysql-store.js",
+        "scripts/public-snapshot.js",
+        "scripts/public-snapshot.test.js",
+        "BackEnd/test/server.test.js"
+      ],
+      "functions": [
+        {
+          "name": "initTestimonialActions",
+          "file": "js/main.js",
+          "params": [],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "requestApi",
+          "file": "js/main.js",
+          "params": ["url: string", "options?: RequestInit"],
+          "returns": "Promise<JSON | null>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "renderCard",
+          "file": "js/main.js",
+          "params": ["card: Element", "testimonial: Depoimento"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "renderTestimonialDetail",
+          "file": "js/main.js",
+          "params": ["id: string"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getTestimonialComments",
+          "file": "js/main.js",
+          "params": ["id: string"],
+          "returns": "Array<ComentarioLocal>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Depoimento",
+          "fields": [
+            { "name": "id", "type": "string | number legado", "required": true },
+            { "name": "source", "type": "string", "required": true },
+            { "name": "subject", "type": "string", "required": true },
+            { "name": "quote", "type": "string", "required": true },
+            { "name": "publicationDate", "type": "date string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ComentarioLocal",
+          "fields": [
+            { "name": "name", "type": "string", "required": true },
+            { "name": "date", "type": "string", "required": true },
+            { "name": "message", "type": "string", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Cadastro exige source, subject e quote no cliente; a data é preenchida com o dia atual.",
+          "location": "js/main.js:330",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mutações da API requerem sessão válida e CSRF; o CRUD genérico não valida campos do domínio.",
+          "location": "BackEnd/server.js:338",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Comentários são mantidos apenas em memória durante a sessão do navegador.",
+          "location": "js/main.js:399",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "A projeção pública do snapshot limita a entidade aos cinco campos persistidos de depoimento.",
+          "location": "scripts/public-snapshot.js:9",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "MysqlStore",
+        "Express/json-server",
+        "UCAUtils"
+      ],
+      "algorithms": [
+        "Busca textual normalizada com correspondência AND de todos os termos digitados.",
+        "Resolução de detalhes por hash #depoimento/:id e compartilhamento por URL codificada.",
+        "Comentários locais indexados por ID sem persistência no servidor."
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "videos",
+      "path": "js/main.js + BackEnd/server.js",
+      "purpose": "Combinar vídeos editoriais locais e vídeos cadastrados por link ou upload, com reprodução e navegação.",
+      "primary_files": [
+        "js/main.js",
+        "js/video-slider-data.js",
+        "BackEnd/server.js",
+        "BackEnd/video-validation.js",
+        "BackEnd/video-uploads.js",
+        "BackEnd/mysql-store.js",
+        "scripts/public-snapshot.js",
+        "index.html",
+        "html/index.html",
+        "BackEnd/test/video.test.js"
+      ],
+      "functions": [
+        {
+          "name": "initJuntosPodemosVideos",
+          "file": "js/main.js",
+          "params": [],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "registeredVideo",
+          "file": "js/main.js",
+          "params": ["video: Video", "index: number"],
+          "returns": "EditorialVideo",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "loadRegisteredVideos",
+          "file": "js/main.js",
+          "params": [],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateVideo",
+          "file": "BackEnd/video-validation.js",
+          "params": ["input: object"],
+          "returns": "{ title, url, description }",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateVideoFile",
+          "file": "BackEnd/video-uploads.js",
+          "params": ["file: MulterFile"],
+          "returns": "Promise<{ extension, mime }>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "collectUploadedVideos",
+          "file": "scripts/public-snapshot.js",
+          "params": ["videos: Video[]", "directory: string"],
+          "returns": "Array<{ fileName, source }>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Video",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "title", "type": "string", "required": true },
+            { "name": "url", "type": "HTTPS URL or uploaded-video path", "required": true },
+            { "name": "description", "type": "string", "required": true },
+            { "name": "createdAt", "type": "ISO date-time string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "EditorialVideo",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "title", "type": "string", "required": true },
+            { "name": "category", "type": "string", "required": true },
+            { "name": "description", "type": "string", "required": true },
+            { "name": "duration", "type": "number | null", "required": false },
+            { "name": "tone", "type": "string", "required": true },
+            { "name": "src", "type": "URL", "required": true },
+            { "name": "poster", "type": "URL", "required": true },
+            { "name": "type", "type": "MIME string", "required": true },
+            { "name": "kind", "type": "local | registered | youtube", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "URLs externas precisam ser HTTPS públicas e corresponder a YouTube conhecido ou arquivo MP4.",
+          "location": "BackEnd/video-validation.js:12",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Upload exige arquivo MP4/WebM/MOV válido até 50 MiB e cria nome UUID v4.",
+          "location": "BackEnd/video-uploads.js:5",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mutações de vídeos exigem sessão e CSRF; a API não oferece edição ou exclusão de registros.",
+          "location": "BackEnd/server.js:338",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Arquivos enviados são servidos apenas quando o caminho corresponde ao padrão UUID v4 e têm headers de segurança.",
+          "location": "BackEnd/server.js:394",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Snapshot público inclui os cinco campos da entidade e copia arquivos enviados válidos uma única vez.",
+          "location": "scripts/public-snapshot.js:38",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "MysqlStore",
+        "Express",
+        "Multer",
+        "filesystem",
+        "YouTube"
+      ],
+      "algorithms": [
+        "Validação de URL e reconhecimento de IDs/formatos de URL do YouTube.",
+        "Validação de cabeçalho de arquivo para MP4, QuickTime e WebM.",
+        "Mesclagem de catálogo local e registros API, preservando o item ativo quando possível.",
+        "Coleta de ativos de upload no snapshot com validação e deduplicação por nome."
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "fotos",
+      "path": "js/main.js + BackEnd/server.js",
+      "purpose": "Administrar fotografias de conquistas e apresentá-las em uma galeria pública com carrossel.",
+      "primary_files": [
+        "js/main.js",
+        "index.html",
+        "BackEnd/server.js",
+        "BackEnd/image-storage.js",
+        "BackEnd/mysql-store.js",
+        "scripts/public-snapshot.js",
+        "BackEnd/test/video.test.js"
+      ],
+      "functions": [
+        {
+          "name": "initPhotoRegistration",
+          "file": "js/main.js",
+          "params": [],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "readPhotoResponse",
+          "file": "js/main.js",
+          "params": ["response: Response"],
+          "returns": "Promise<JSON>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "initGalleryCarousel",
+          "file": "js/main.js",
+          "params": [],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "addPhoto",
+          "file": "js/main.js",
+          "params": ["photo: Foto"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "parseImageDataUrl",
+          "file": "BackEnd/image-storage.js",
+          "params": ["value: string", "allowedTypes: string[]", "maximumSize: number"],
+          "returns": "imagem decodificada ou erro",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Foto",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "entity", "type": "string", "required": true },
+            { "name": "event", "type": "string", "required": true },
+            { "name": "distance", "type": "string", "required": false },
+            { "name": "competition", "type": "string", "required": false },
+            { "name": "date", "type": "year string YYYY", "required": true },
+            { "name": "image", "type": "JPEG/PNG/WEBP data URL", "required": true },
+            { "name": "createdAt", "type": "ISO date-time string", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Prova e competição devem ser enviadas juntas ou ambas omitidas; o formulário novo exige as duas.",
+          "location": "BackEnd/server.js:496",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Ano precisa ter quatro dígitos e não pode ser 0000.",
+          "location": "BackEnd/server.js:500",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Imagem precisa ser JPEG/PNG/WEBP com assinatura correspondente e limite de 2 MiB.",
+          "location": "BackEnd/image-storage.js:11",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mutações de fotos exigem sessão e CSRF; leitura é pública.",
+          "location": "BackEnd/server.js:338",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Autoplay da galeria depende de visibilidade, interação e preferência por movimento reduzido.",
+          "location": "js/main.js:2738",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "MysqlStore",
+        "Express",
+        "image-storage",
+        "sessionStorage",
+        "IntersectionObserver",
+        "ResizeObserver"
+      ],
+      "algorithms": [
+        "Ordenação crescente por createdAt e deduplicação por ID.",
+        "Carrossel circular com período de retenção, navegação manual e expansão animada da foto.",
+        "Fundo em duas camadas com pré-carregamento/decodificação e troca somente após imagem pronta."
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "autenticacao-e-associados",
+      "path": "js/admin-auth.js + BackEnd/server.js",
+      "purpose": "Validar acesso de membros contra a tabela MySQL de associados, gerenciar sessão e permitir cadastro administrativo de novos membros.",
+      "primary_files": [
+        "index.html",
+        "js/admin-auth.js",
+        "js/main.js",
+        "js/news.js",
+        "BackEnd/server.js",
+        "BackEnd/associados-auth.js",
+        "BackEnd/associados-registration.js",
+        "BackEnd/scripts/import-associados.js",
+        "BackEnd/scripts/read-associados-ods.py",
+        "BackEnd/test/associados-auth.test.js",
+        "BackEnd/test/associados-registration.test.js",
+        "BackEnd/test/server.test.js",
+        "README.md"
+      ],
+      "functions": [
+        {
+          "name": "authenticateAssociado",
+          "file": "BackEnd/associados-auth.js",
+          "params": ["pool: MysqlPool", "username: string", "password: string"],
+          "returns": "Promise<{ username, memberId, role } | null>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateAssociado",
+          "file": "BackEnd/associados-registration.js",
+          "params": ["input: object"],
+          "returns": "dados de associado normalizados ou erro",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createAssociado",
+          "file": "BackEnd/associados-registration.js",
+          "params": ["pool: MysqlPool", "associado: Associado"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "refreshSession",
+          "file": "js/admin-auth.js",
+          "params": [],
+          "returns": "Promise<boolean>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "requireRegistration",
+          "file": "js/admin-auth.js",
+          "params": [],
+          "returns": "Promise<boolean>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Associado",
+          "fields": [
+            { "name": "linha_planilha", "type": "integer unsigned", "required": true },
+            { "name": "BRA", "type": "string", "required": true },
+            { "name": "Nome", "type": "string", "required": true },
+            { "name": "D. NASC", "type": "string", "required": true },
+            { "name": "UF", "type": "string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "Session",
+          "fields": [
+            { "name": "username", "type": "string", "required": true },
+            { "name": "role", "type": "admin | member", "required": true },
+            { "name": "csrfToken", "type": "random token", "required": true },
+            { "name": "expiresAt", "type": "timestamp", "required": true },
+            { "name": "validatedMemberIds", "type": "Set<number>", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Login usa a data de nascimento como username e o BRA como senha; os valores são comparados exatamente com `D. NASC` e `BRA` e somente um resultado autentica.",
+          "location": "BackEnd/associados-auth.js:1",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O papel administrativo é derivado de um BRA reservado na tabela; o cadastro não aceita definir role.",
+          "location": "BackEnd/associados-auth.js:12",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Somente admin pode inserir associados; a validação de domínio e a inserção transacional em `ABRAM_SC.Associados` são feitas no servidor.",
+          "location": "BackEnd/server.js:368",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mutações de conteúdo exigem sessão e CSRF; membros autenticados também podem realizar os cadastros de conteúdo.",
+          "location": "BackEnd/server.js:338",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Sessões ficam em memória por até oito horas, com cookie HttpOnly/SameSite Strict e Secure obrigatório em produção.",
+          "location": "BackEnd/server.js:31",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O ODS é importado uma vez e não é sobrescrito se a tabela existir; alterações posteriores na planilha não sincronizam com MySQL.",
+          "location": "BackEnd/scripts/import-associados.js:17",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O README alerta que data de nascimento e BRA não são credenciais secretas e recomenda substituir esse método antes de expor o sistema publicamente.",
+          "location": "README.md:168",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "UcaAdminAuth",
+        "MysqlStore",
+        "MySQL ABRAM_SC.Associados",
+        "Express",
+        "Node.js crypto",
+        "Python ODS reader"
+      ],
+      "algorithms": [
+        "Consulta binária por data de nascimento e BRA, aceitando exatamente um registro.",
+        "Geração de sessão aleatória com hash SHA-256 para busca, token CSRF independente e expiração em memória.",
+        "Validação de associados com data civil, UF permitida, BRA único e índice de planilha incremental.",
+        "Importação ODS limitada a uma aba, quatro colunas textuais e até 100.000 linhas."
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "resultados-historicos-e-importacao",
+      "path": "js/main.js + 04_importar_resultados.py + MySQL atletismo_masters",
+      "purpose": "Consultar rankings e históricos de atletas na API pública e importar associados/resultados para um schema local normalizado com reconciliação e staging de pendências.",
+      "primary_files": [
+        "index.html",
+        "js/main.js",
+        "css/style-modern.css",
+        "atletismo_importacao.py",
+        "03_importar_associados.py",
+        "04_importar_resultados.py",
+        "01_criar_banco_relacionado.sql",
+        "02_validar_relacionamentos.sql",
+        "05_migrar_ajustes_3fn.sql",
+        "docs/modelo-logico.mmd",
+        "requirements-atletismo.txt",
+        "test_importar_associados.py",
+        "test_importar_resultados.py",
+        "README.md"
+      ],
+      "functions": [
+        {
+          "name": "initAthleteSearch",
+          "file": "js/main.js",
+          "params": ["form: HTMLFormElement"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "requestRanking",
+          "file": "js/main.js",
+          "params": ["path: string", "query: URLSearchParams", "signal: AbortSignal"],
+          "returns": "Promise<Array<object>>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "coletar_grupo",
+          "file": "04_importar_resultados.py",
+          "params": ["session: requests.Session", "filtros: dict", "nivel: int"],
+          "returns": "list[dict]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "selecionar",
+          "file": "04_importar_resultados.py",
+          "params": ["nome: str", "categoria: str", "ano: str", "por_nome: dict", "aliases: dict"],
+          "returns": "codigo BRA e candidatos pendentes",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "aplicar",
+          "file": "04_importar_resultados.py",
+          "params": ["rows: list[dict]"],
+          "returns": "Counter de resultados e pendências",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "normalizar_nome",
+          "file": "atletismo_importacao.py",
+          "params": ["value: object"],
+          "returns": "string normalizada",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Atleta",
+          "fields": [
+            { "name": "codigo_bra", "type": "string", "required": true },
+            { "name": "nome_completo", "type": "string", "required": true },
+            { "name": "nome_normalizado", "type": "string", "required": true },
+            { "name": "data_nascimento", "type": "date | null", "required": false },
+            { "name": "uf", "type": "char(2) | null", "required": false },
+            { "name": "socio_ativo", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "Resultado",
+          "fields": [
+            { "name": "source_key", "type": "SHA-256", "required": true },
+            { "name": "id_sessao", "type": "foreign key", "required": true },
+            { "name": "tipo_participante", "type": "ATLETA | EQUIPE", "required": true },
+            { "name": "codigo_bra | id_equipe", "type": "foreign key XOR", "required": true },
+            { "name": "marca", "type": "string", "required": true },
+            { "name": "posicao/data_prova/local_prova", "type": "optional source fields", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "PendenciaResultado",
+          "fields": [
+            { "name": "source_key", "type": "SHA-256", "required": true },
+            { "name": "motivo", "type": "string", "required": true },
+            { "name": "status", "type": "PENDENTE | RESOLVIDO | IGNORADO", "required": true },
+            { "name": "ocorrencias", "type": "unsigned integer", "required": true },
+            { "name": "codigo_bra_resolvido", "type": "foreign key | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "A página pública consulta diretamente a API externa para ranking, complemento e histórico; os importadores locais usam o mesmo domínio-fonte, mas persistem em `atletismo_masters`, separado da API do conteúdo do site.",
+          "location": "js/main.js:4",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "A API de coleta deve manter contrato 1.1.0; respostas com mais de 1.000 linhas são subdivididas por competição, categoria e prova, ou interrompidas se a divisão não puder ser verificada.",
+          "location": "04_importar_resultados.py:36",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Nomes são normalizados sem acentos; aliases explícitos e correspondências únicas são aceitos; homônimos só são resolvidos quando categoria e datas distinguem um único candidato.",
+          "location": "04_importar_resultados.py:115",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Resultados sem correspondência, duplicados/ambíguos, sessões inválidas e composições de equipe problemáticas são enviados ao staging; o importador não cria associados automaticamente.",
+          "location": "04_importar_resultados.py:308",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Revezamentos precisam de quatro integrantes; a view completa apresenta a equipe uma vez por integrante identificado.",
+          "location": "04_importar_resultados.py:166",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "A aplicação das linhas coletadas é transacional e falhas revertem a carga; chaves hash preservam idempotência e ocorrências duplicadas ficam registradas no staging.",
+          "location": "04_importar_resultados.py:256",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O schema de resultados é local e distinto dos bancos MySQL do conteúdo e de autenticação; conectar-se a host remoto é rejeitado pelo helper de importação.",
+          "location": "atletismo_importacao.py:15",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O script de criação não migra tabelas existentes; a documentação pede backup e revisão antes da migração, e deixa tipo_medida sem classificação automática.",
+          "location": "README.md:70",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "API pública atletismomasters.com.br",
+        "Python",
+        "pandas",
+        "odfpy",
+        "requests",
+        "mysql-connector-python",
+        "defusedxml",
+        "MySQL atletismo_masters"
+      ],
+      "algorithms": [
+        "Normalização Unicode NFKD, remoção de diacríticos e colapso de espaços.",
+        "Particionamento recursivo de consultas por ano/competição/categoria/prova com controle de limite.",
+        "Resolução de atleta por alias, nome normalizado único ou faixa etária; incertezas viram pendências e candidatos.",
+        "Hash SHA-256 determinístico da identidade da origem e UPSERT transacional de catálogo, equipes e resultados.",
+        "View com UNION ALL entre resultados individuais e composição conhecida de equipes."
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "build-e-publicacao-publica",
+      "path": "vite.config.js + scripts/public-snapshot.js + Vercel",
+      "purpose": "Gerar uma versão estática pública somente para consulta a partir do MySQL, projetando dados permitidos e copiando ativos necessários para publicação no Vercel.",
+      "primary_files": [
+        "package.json",
+        "vercel.json",
+        "vite.config.js",
+        "scripts/public-snapshot.js",
+        "scripts/public-snapshot.test.js",
+        "scripts/dev.js",
+        "js/admin-auth.js",
+        "js/video-slider-data.js",
+        "BackEnd/mysql-store.js",
+        "BackEnd/mysql-config.js",
+        ".gitignore",
+        "README.md"
+      ],
+      "functions": [
+        {
+          "name": "createPublicSnapshot",
+          "file": "scripts/public-snapshot.js",
+          "params": ["database: object", "today?: string"],
+          "returns": "object com coleções públicas projetadas",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "collectUploadedVideos",
+          "file": "scripts/public-snapshot.js",
+          "params": ["videos: Video[]", "directory: string"],
+          "returns": "Array<{ fileName, source }>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "generateBundle",
+          "file": "vite.config.js",
+          "params": [],
+          "returns": "assets estáticos e JSONs de snapshot no dist",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "request",
+          "file": "js/admin-auth.js",
+          "params": ["url: string", "options?: RequestInit"],
+          "returns": "fetch de JSON estático em modo público ou request autenticado local",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "PublicSnapshot",
+          "fields": [
+            { "name": "depoimentos", "type": "array de campos permitidos", "required": true },
+            { "name": "competicoes", "type": "array de campos permitidos", "required": true },
+            { "name": "noticias", "type": "notícias visíveis projetadas", "required": true },
+            { "name": "videos", "type": "array de campos permitidos", "required": true },
+            { "name": "fotos", "type": "array de campos permitidos", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "PublicVideoAsset",
+          "fields": [
+            { "name": "fileName", "type": "video-files/<uuid>.<ext>", "required": true },
+            { "name": "source", "type": "Buffer", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "O modo public-snapshot transforma o site em consulta estática, remove a fonte local de notícias do HTML e define a base de dados estáticos em `/dados/`.",
+          "location": "vite.config.js:14",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "O snapshot lê cinco coleções do MysqlStore e exporta apenas campos explicitamente permitidos; notícias passam pelo filtro de visibilidade pública.",
+          "location": "vite.config.js:57",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Modo público bloqueia login, uploads e mutações; somente GET/HEAD de coleções permitidas leem JSON estático sem cookies.",
+          "location": "js/admin-auth.js:333",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Vídeos enviados são exportados apenas quando referenciados e existentes; nomes inválidos ou arquivos ausentes impedem o build.",
+          "location": "scripts/public-snapshot.js:38",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Vercel publica a pasta dist e configura buildCommand para executar `npm run build:public`.",
+          "location": "vercel.json:4",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Alterações no conteúdo local só aparecem no site estático após novo build e publicação; notícias agendadas também exigem nova publicação depois da data.",
+          "location": "README.md:189",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "Vite",
+        "Node.js",
+        "MysqlStore",
+        "MySQL local/configurado",
+        "arquivos locais de vídeo enviados",
+        "Vercel"
+      ],
+      "algorithms": [
+        "Build mode alternativo injeta metadado de snapshot e usa projeções JSON em vez da API administrativa.",
+        "Filtro temporal de notícias elimina rascunhos e agendamentos futuros.",
+        "Whitelists por coleção controlam as propriedades presentes nos JSONs públicos.",
+        "Coleta deduplicada de vídeos locais referenciados com validação do nome e erro explícito para arquivo ausente."
+      ],
+      "complexity": "medium"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "generated_at": "2026-12-01T22:30:59Z",
+  "project_root": "C:\\Users\\Acer\\Documents\\1. Projetos de Software\\Projeto UCA",
+  "languages": [
+    { "name": "JavaScript", "extensions": [".js"], "file_count": 40 },
+    { "name": "Python", "extensions": [".py"], "file_count": 7 },
+    { "name": "SQL", "extensions": [".sql"], "file_count": 4 },
+    { "name": "HTML", "extensions": [".html"], "file_count": 4 },
+    { "name": "CSS", "extensions": [".css"], "file_count": 2 },
+    { "name": "PowerShell", "extensions": [".ps1"], "file_count": 2 }
+  ],
+  "primary_language": "JavaScript",
+  "frameworks": [
+    { "name": "Vite", "version": "7.3.6", "source": "package.json / package-lock.json" },
+    { "name": "Express", "version": "4.22.3", "source": "BackEnd/package.json / BackEnd/package-lock.json" },
+    { "name": "json-server", "version": "0.17.4", "source": "BackEnd/package.json / BackEnd/package-lock.json" },
+    { "name": "mysql2", "version": "3.24.6", "source": "BackEnd/package.json / BackEnd/package-lock.json" },
+    { "name": "better-sqlite3", "version": "13.0.3", "source": "BackEnd/package.json / BackEnd/package-lock.json" }
+  ],
+  "package_manager": "npm (raiz e BackEnd), pip (requirements-atletismo.txt)",
+  "entry_points": [
+    { "path": "index.html", "type": "frontend_entry" },
+    { "path": "BackEnd/server.js", "type": "api_server" },
+    { "path": "scripts/dev.js", "type": "local_dev_orchestrator" },
+    { "path": "scripts/public-snapshot.js", "type": "public_build" },
+    { "path": "03_importar_associados.py", "type": "data_importer" },
+    { "path": "04_importar_resultados.py", "type": "data_importer" }
+  ],
+  "config_files": [
+    "package.json",
+    "BackEnd/package.json",
+    "vite.config.js",
+    "vercel.json",
+    "requirements-atletismo.txt",
+    "BackEnd/mysql-config.js",
+    ".gitignore"
+  ],
+  "ci_cd": [],
+  "database_hints": [
+    { "path": "BackEnd/mysql-store.js", "type": "mysql_store" },
+    { "path": "BackEnd/sqlite-store.js", "type": "sqlite_store" },
+    { "path": "BackEnd/uca-export.sql", "type": "mysql_export_schema" },
+    { "path": "BackEnd/db.json", "type": "legacy_json_data" },
+    { "path": "01_criar_banco_relacionado.sql", "type": "schema_ddl" },
+    { "path": "02_validar_relacionamentos.sql", "type": "schema_validation" },
+    { "path": "05_migrar_ajustes_3fn.sql", "type": "migration" }
+  ],
+  "test_framework": "Node.js node:test; Python unittest",
+  "test_file_count": 13,
+  "modules": [
+    "noticias",
+    "competicoes",
+    "depoimentos",
+    "videos",
+    "fotos",
+    "autenticacao-e-associados",
+    "resultados-historicos-e-importacao",
+    "build-e-publicacao-publica"
+  ],
+  "total_files": 197,
+  "organization_suggestion": {
+    "granularity": "endpoint",
+    "rationale": "O backend concentra o tratamento das rotas REST em BackEnd/server.js e expõe recursos de vários domínios.",
+    "signals": [
+      {
+        "type": "centralized_routing",
+        "evidence": ["BackEnd/server.js", "BackEnd/mysql-store.js"]
+      }
+    ],
+    "features": []
+  }
+}

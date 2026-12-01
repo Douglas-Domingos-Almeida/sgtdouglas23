@@ -1,0 +1,1151 @@
+openapi: 3.1.0
+info:
+  title: API do Projeto UCA
+  version: "observed"
+  description: |
+    Contrato reverso das rotas HTTP observadas em BackEnd/server.js. Não substitui testes nem
+    significa que todas as rotas tenham validação de domínio equivalente. A API conectada exige
+    APP_ORIGIN; mutações usam cookie de sessão e X-CSRF-Token. O snapshot público não executa estas
+    mutações.
+servers:
+  - url: http://127.0.0.1:3000
+    description: Padrão local; produção deve usar HTTPS por proxy reverso.
+tags:
+  - name: Sessão
+  - name: Associados
+  - name: Notícias
+  - name: Competições
+  - name: Depoimentos
+  - name: Fotos
+  - name: Vídeos
+paths:
+  /auth/session:
+    get:
+      tags: [Sessão]
+      summary: Consultar sessão atual
+      responses:
+        "200":
+          description: Sessão autenticada ou estado anônimo.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AuthenticatedSession"
+                  - $ref: "#/components/schemas/AnonymousSession"
+  /auth/login:
+    post:
+      tags: [Sessão]
+      summary: Autenticar associado
+      description: O servidor compara data de nascimento e BRA com ABRAM_SC.Associados.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  description: Data de nascimento usada como identificador.
+                password:
+                  type: string
+                  description: BRA usado como credencial no modelo atual.
+      responses:
+        "200":
+          description: Login concluído; define cookie HttpOnly e retorna CSRF.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticatedSession"
+        "401":
+          description: Credenciais inválidas ou sessão anterior expirada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Origin não corresponde a APP_ORIGIN.
+        "409":
+          description: Associado já validado nesta sessão.
+        "429":
+          description: Limite de tentativas atingido.
+        "503":
+          description: Limite de sessões ativas atingido.
+  /auth/logout:
+    post:
+      tags: [Sessão]
+      summary: Encerrar sessão
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "204":
+          description: Sessão removida e cookie expirado.
+        "403":
+          description: Sessão, origem ou token CSRF inválidos.
+  /auth/password:
+    post:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Alteração de senha desativada; identidade vem da tabela de associados.
+  /auth/users:
+    get:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Gerenciamento de contas desativado.
+    post:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Gerenciamento de contas desativado.
+  /auth/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Gerenciamento de contas desativado.
+    put:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Gerenciamento de contas desativado.
+    delete:
+      tags: [Sessão]
+      deprecated: true
+      summary: Rota legada desativada
+      responses:
+        "410":
+          description: Gerenciamento de contas desativado.
+  /associados:
+    post:
+      tags: [Associados]
+      summary: Cadastrar associado
+      description: Somente admin; valida o payload e insere na tabela ABRAM_SC.Associados.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssociatedCreate"
+      responses:
+        "201":
+          description: Associado cadastrado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: Dados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Papel insuficiente, origem ou CSRF inválidos.
+        "409":
+          description: BRA duplicado.
+  /admin/noticias:
+    get:
+      tags: [Notícias]
+      summary: Listar notícias visíveis à administração
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Notícias publicadas ou agendadas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/News"
+        "401":
+          description: Sessão ausente ou inválida.
+  /noticias:
+    get:
+      tags: [Notícias]
+      summary: Listar notícias públicas
+      responses:
+        "200":
+          description: Notícias publicadas e agendadas cuja data já chegou.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/News"
+    post:
+      tags: [Notícias]
+      summary: Criar notícia
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsCreate"
+      responses:
+        "201":
+          description: Notícia criada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/News"
+        "400":
+          description: Dados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "409":
+          description: ID ou título/data duplicados.
+  /noticias/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Notícias]
+      summary: Consultar notícia publicável
+      responses:
+        "200":
+          description: Notícia pública.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/News"
+        "404":
+          description: Não encontrada ou não publicável.
+    patch:
+      tags: [Notícias]
+      summary: Atualizar campos editoriais permitidos
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewsPatch"
+      responses:
+        "200":
+          description: Notícia atualizada.
+        "400":
+          description: Campos ou valores inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Notícia inexistente.
+        "409":
+          description: Título/data duplicados.
+    put:
+      tags: [Notícias]
+      summary: Substituir notícia pela rota CRUD genérica
+      description: |
+        Comportamento observado, mas não recomendado: PUT chega à rota CRUD genérica e não percorre
+        a validação editorial específica aplicada a PATCH.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Registro substituído.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Notícia inexistente.
+    delete:
+      tags: [Notícias]
+      summary: Excluir notícia
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: Registro removido.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Notícia inexistente.
+  /competicoes:
+    get:
+      tags: [Competições]
+      summary: Listar competições
+      responses:
+        "200":
+          description: Coleção de competições.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Competition"
+    post:
+      tags: [Competições]
+      summary: Criar competição
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompetitionCreate"
+      responses:
+        "201":
+          description: Competição criada.
+        "400":
+          description: Dados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "409":
+          description: ID ou nome/categoria duplicados.
+  /competicoes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Competições]
+      summary: Consultar competição
+      responses:
+        "200":
+          description: Competição encontrada.
+        "404":
+          description: Competição inexistente.
+    put:
+      tags: [Competições]
+      summary: Substituir competição
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompetitionCreate"
+      responses:
+        "200":
+          description: Competição atualizada.
+        "400":
+          description: Dados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Competição inexistente.
+        "409":
+          description: Nome/categoria duplicados.
+    patch:
+      tags: [Competições]
+      summary: Atualizar parcialmente competição
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompetitionPatch"
+      responses:
+        "200":
+          description: Competição atualizada.
+        "400":
+          description: Dados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Competição inexistente.
+        "409":
+          description: Nome/categoria duplicados.
+    delete:
+      tags: [Competições]
+      summary: Excluir competição
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: Registro removido.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Competição inexistente.
+  /depoimentos:
+    get:
+      tags: [Depoimentos]
+      summary: Listar depoimentos
+      responses:
+        "200":
+          description: Coleção de depoimentos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Testimonial"
+    post:
+      tags: [Depoimentos]
+      summary: Criar depoimento
+      description: O servidor valida apenas que o payload seja um objeto; regras da UI não são garantidas.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Testimonial"
+      responses:
+        "201":
+          description: Depoimento criado.
+        "400":
+          description: Corpo inválido.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+  /depoimentos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Depoimentos]
+      summary: Consultar depoimento
+      responses:
+        "200":
+          description: Depoimento encontrado.
+        "404":
+          description: Depoimento inexistente.
+    put:
+      tags: [Depoimentos]
+      summary: Substituir depoimento
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Testimonial"
+      responses:
+        "200":
+          description: Depoimento atualizado.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Depoimento inexistente.
+    patch:
+      tags: [Depoimentos]
+      summary: Atualizar parcialmente depoimento
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Testimonial"
+      responses:
+        "200":
+          description: Depoimento atualizado.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Depoimento inexistente.
+    delete:
+      tags: [Depoimentos]
+      summary: Excluir depoimento
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: Registro removido.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Depoimento inexistente.
+  /fotos:
+    get:
+      tags: [Fotos]
+      summary: Listar fotos
+      responses:
+        "200":
+          description: Fotos por data de criação crescente.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Photo"
+    post:
+      tags: [Fotos]
+      summary: Cadastrar foto
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoCreate"
+      responses:
+        "201":
+          description: Foto criada.
+        "400":
+          description: Dados ou imagem inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "413":
+          description: Imagem maior que 2 MiB.
+  /fotos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [Fotos]
+      summary: Atualizar foto
+      description: O campo image pode ser omitido para manter a imagem existente.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUpdate"
+      responses:
+        "200":
+          description: Foto atualizada.
+        "400":
+          description: Dados ou imagem inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Foto inexistente.
+        "413":
+          description: Imagem maior que 2 MiB.
+    delete:
+      tags: [Fotos]
+      summary: Excluir foto
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      responses:
+        "200":
+          description: Registro removido.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "404":
+          description: Foto inexistente.
+  /videos:
+    get:
+      tags: [Vídeos]
+      summary: Listar vídeos
+      responses:
+        "200":
+          description: Vídeos em ordem de criação decrescente.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Video"
+    post:
+      tags: [Vídeos]
+      summary: Cadastrar link de vídeo
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoCreate"
+      responses:
+        "201":
+          description: Vídeo cadastrado.
+        "400":
+          description: Link ou metadados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+  /videos/upload:
+    post:
+      tags: [Vídeos]
+      summary: Enviar arquivo de vídeo
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      security:
+        - SessionCookie: []
+          CsrfToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, title, description]
+              additionalProperties: false
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "201":
+          description: Arquivo e metadados salvos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "400":
+          description: Formulário, MIME, cabeçalho ou metadados inválidos.
+        "401":
+          description: Sessão ausente.
+        "403":
+          description: Origem ou CSRF inválidos.
+        "413":
+          description: Arquivo maior que 50 MiB.
+  /video-files/{filename}:
+    get:
+      tags: [Vídeos]
+      summary: Servir arquivo de vídeo enviado
+      description: Conteúdo público; filename deve ser UUID v4 com extensão mp4, webm ou mov.
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(mp4|webm|mov)$"
+      responses:
+        "200":
+          description: Vídeo; suporta requisições de faixa do servidor.
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+            video/quicktime:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Arquivo inexistente.
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: uca_admin_session
+      description: Cookie HttpOnly; SameSite=Strict; Secure em produção.
+    CsrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Token retornado por login ou consulta autenticada da sessão.
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Deve corresponder exatamente à origem APP_ORIGIN configurada no servidor.
+      schema:
+        type: string
+        format: uri
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+    AuthenticatedSession:
+      type: object
+      required: [authenticated, username, role, csrfToken]
+      properties:
+        authenticated:
+          const: true
+        username:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        csrfToken:
+          type: string
+    AnonymousSession:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          const: false
+    AssociatedCreate:
+      type: object
+      additionalProperties: false
+      required: [name, birthDate, bra, state]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        birthDate:
+          type: string
+          pattern: "^\\d{2}/\\d{2}/\\d{4}$"
+        bra:
+          type: string
+          maxLength: 100
+        state:
+          type: string
+          pattern: "^[A-Za-z]{2}$"
+    News:
+      type: object
+      required: [id]
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        slug:
+          type: string
+        title:
+          type: string
+          maxLength: 180
+        content:
+          type: string
+          maxLength: 20000
+        category:
+          type: string
+          enum:
+            - Notícias da UCA Master
+            - Competições
+            - Resultados e conquistas
+            - Histórias de atletas
+            - Eventos e comunicados
+            - Atletismo Master em geral
+        publishedAt:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [published, scheduled]
+        excerpt:
+          type: string
+        author:
+          type: string
+        coverImage:
+          type: string
+        imageAlt:
+          type: string
+        imageCaption:
+          type: string
+          maxLength: 240
+        imageCredit:
+          type: string
+    NewsCreate:
+      type: object
+      required: [id, slug, title, content, category, publishedAt, status]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+          maxLength: 180
+        content:
+          type: string
+          maxLength: 20000
+        category:
+          type: string
+          enum:
+            - Notícias da UCA Master
+            - Competições
+            - Resultados e conquistas
+            - Histórias de atletas
+            - Eventos e comunicados
+            - Atletismo Master em geral
+        publishedAt:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [published, scheduled]
+        excerpt:
+          type: string
+        author:
+          type: string
+        coverImage:
+          type: string
+        imageAlt:
+          type: string
+        imageCaption:
+          type: string
+        imageCredit:
+          type: string
+      additionalProperties: true
+    NewsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          maxLength: 180
+        content:
+          type: string
+          maxLength: 20000
+        category:
+          type: string
+          enum:
+            - Notícias da UCA Master
+            - Competições
+            - Resultados e conquistas
+            - Histórias de atletas
+            - Eventos e comunicados
+            - Atletismo Master em geral
+        publishedAt:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [published, scheduled]
+        excerpt:
+          type: string
+        coverImage:
+          type: string
+        imageAlt:
+          type: string
+        imageCaption:
+          type: string
+          maxLength: 240
+    Competition:
+      type: object
+      description: A resposta pode incluir campos legados guardados em extra_json.
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          maxLength: 100
+        category:
+          type: string
+          enum: [Nacional, Internacional]
+        enrollmentStatus:
+          type: string
+          enum: [open, closed]
+        expectedDate:
+          type: string
+        expectedEndDate:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        image:
+          type: string
+    CompetitionCreate:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, enrollmentStatus, description, expectedDate, image]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          maxLength: 100
+        category:
+          type: string
+          enum: [Nacional, Internacional]
+        enrollmentStatus:
+          type: string
+          enum: [open, closed]
+        expectedDate:
+          type: string
+          description: YYYY-MM-DD válida ou string vazia.
+        expectedEndDate:
+          type: string
+          description: YYYY-MM-DD válida ou string vazia; deve acompanhar expectedDate.
+        description:
+          type: string
+          maxLength: 500
+        image:
+          type: string
+          description: Data URL PNG/JPEG de até 2 MiB.
+    CompetitionPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        category:
+          type: string
+          enum: [Nacional, Internacional]
+        enrollmentStatus:
+          type: string
+          enum: [open, closed]
+        expectedDate:
+          type: string
+        expectedEndDate:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        image:
+          type: string
+    Testimonial:
+      type: object
+      description: Payload persistido com validação de domínio mais fraca que a UI.
+      additionalProperties: true
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        source:
+          type: string
+        subject:
+          type: string
+        quote:
+          type: string
+          maxLength: 3000
+        publicationDate:
+          type: string
+          format: date
+    Photo:
+      type: object
+      required: [id, entity, event, date, image, createdAt]
+      properties:
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        entity:
+          type: string
+          maxLength: 200
+        event:
+          type: string
+          maxLength: 200
+        distance:
+          type: string
+          maxLength: 200
+        competition:
+          type: string
+          maxLength: 200
+        date:
+          type: string
+          pattern: "^(?!0000)\\d{4}$"
+        image:
+          type: string
+          description: Data URL JPEG, PNG ou WEBP de até 2 MiB.
+        createdAt:
+          type: string
+          format: date-time
+    PhotoCreate:
+      type: object
+      additionalProperties: false
+      required: [entity, event, date, image]
+      dependentRequired:
+        distance: [competition]
+        competition: [distance]
+      properties:
+        entity:
+          type: string
+          maxLength: 200
+        event:
+          type: string
+          maxLength: 200
+        distance:
+          type: string
+          maxLength: 200
+        competition:
+          type: string
+          maxLength: 200
+        date:
+          type: string
+          pattern: "^(?!0000)\\d{4}$"
+        image:
+          type: string
+          description: Data URL JPEG, PNG ou WEBP de até 2 MiB.
+    PhotoUpdate:
+      type: object
+      additionalProperties: false
+      required: [entity, event, date]
+      dependentRequired:
+        distance: [competition]
+        competition: [distance]
+      properties:
+        entity:
+          type: string
+          maxLength: 200
+        event:
+          type: string
+          maxLength: 200
+        distance:
+          type: string
+          maxLength: 200
+        competition:
+          type: string
+          maxLength: 200
+        date:
+          type: string
+          pattern: "^(?!0000)\\d{4}$"
+        image:
+          type: string
+          description: Omitir para manter a imagem atual.
+    Video:
+      type: object
+      required: [id, title, url, description, createdAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+          maxLength: 200
+        url:
+          type: string
+          format: uri-reference
+        description:
+          type: string
+          maxLength: 1000
+        createdAt:
+          type: string
+          format: date-time
+    VideoCreate:
+      type: object
+      additionalProperties: false
+      required: [title, url, description]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          description: HTTPS público de YouTube ou URL cujo path termina em .mp4.
+        description:
+          type: string
+          maxLength: 1000
