@@ -1290,6 +1290,7 @@ function initJuntosPodemosVideos() {
     activeIndex = (nextIndex + videos.length) % videos.length;
     const selected = videos[activeIndex];
     mainPlayer.pause();
+    section.classList.remove('is-video-playing');
     mainPlayer.hidden = selected.kind === 'youtube';
     playButton.hidden = selected.kind === 'youtube';
     playButton.setAttribute('aria-label', `Reproduzir vídeo: ${selected.title}`);
@@ -1321,6 +1322,7 @@ function initJuntosPodemosVideos() {
     }
 
     title.textContent = selected.title;
+    title.classList.toggle('is-compact', selected.id === 'velocista-blumenau');
     description.textContent = selected.description || 'Conteúdo da comunidade UCA sobre Atletismo Master.';
     category.textContent = selected.category || 'Comunidade';
     credit.textContent = selected.credit || '';
@@ -1538,18 +1540,27 @@ function initJuntosPodemosVideos() {
   mainPlayer.addEventListener('loadeddata', () => setStatus(mediaStatus, ''));
   playButton.addEventListener('click', () => {
     mainPlayer.play().catch((error) => {
+      if (mainPlayer.paused) section.classList.remove('is-video-playing');
       console.error('Não foi possível reproduzir o vídeo.', error);
       setStatus(mediaStatus, 'Não foi possível reproduzir este vídeo. Tente novamente.');
     });
+  });
+  mainPlayer.addEventListener('play', () => {
+    section.classList.add('is-video-playing');
   });
   mainPlayer.addEventListener('playing', () => {
     if (document.activeElement === playButton) mainPlayer.focus({ preventScroll: true });
     playButton.hidden = true;
   });
   mainPlayer.addEventListener('pause', () => {
+    if (mainPlayer.paused) section.classList.remove('is-video-playing');
     if (!mainPlayer.hidden) playButton.hidden = false;
   });
+  mainPlayer.addEventListener('ended', () => {
+    section.classList.remove('is-video-playing');
+  });
   mainPlayer.addEventListener('error', () => {
+    section.classList.remove('is-video-playing');
     if (!mainPlayer.hidden) {
       setStatus(mediaStatus, 'Não foi possível carregar este vídeo. Tente outro conteúdo ou recarregue a página.');
     }
@@ -2127,6 +2138,11 @@ function initGalleryCarousel() {
   const copy = stage.querySelector('.card-marquee__copy');
   const status = stage.querySelector('[data-gallery-status]');
   const emptyMessage = stage.querySelector('[data-gallery-empty]');
+  const highlightButton = stage.querySelector('[data-gallery-highlight-open]');
+  const highlightDialog = stage.querySelector('[data-gallery-highlight]');
+  const highlightImage = stage.querySelector('[data-gallery-highlight-image]');
+  const highlightContent = stage.querySelector('[data-gallery-highlight-content]');
+  const highlightClose = stage.querySelector('[data-gallery-highlight-close]');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const movementDuration = 1000;
   const stripDuration = 600;
@@ -2150,7 +2166,13 @@ function initGalleryCarousel() {
   let isHovered = false;
   let isFocused = false;
   let isDragging = false;
+  let isHighlightOpen = false;
+  let highlightClosing = null;
   let shouldPlay = false;
+
+  if (!highlightButton || !highlightDialog || !highlightImage || !highlightContent || !highlightClose) {
+    console.error('Não foi possível iniciar a visualização de destaque da galeria.');
+  }
 
   function modulo(value, divisor) {
     return ((value % divisor) + divisor) % divisor;
@@ -2629,6 +2651,7 @@ function initGalleryCarousel() {
   }
 
   function selectCard(index, shouldScroll = true) {
+    if (isHighlightOpen) return;
     const selectedIndex = modulo(index, cards.length);
     if (selectedIndex === currentIndex) {
       if (shouldScroll) scrollCardIntoView(selectedIndex);
@@ -2743,6 +2766,7 @@ function initGalleryCarousel() {
       && !isHovered
       && !isFocused
       && !isDragging
+      && !isHighlightOpen
     );
     stage.classList.toggle('is-playing', shouldPlay);
 
@@ -2759,6 +2783,62 @@ function initGalleryCarousel() {
       }
       return;
     }
+
+    async function openHighlight() {
+      if (isHighlightOpen || !cards.length || !copy || !highlightDialog || !highlightImage || !highlightContent || !highlightClose) return;
+      isHighlightOpen = true;
+      cancelCurrentCycle();
+      window.clearTimeout(scrollTimer);
+      holdRemaining = holdDuration;
+      applyPlaybackState();
+      const image = cards[currentIndex].querySelector('img');
+      try {
+        await ensureImageReady(image);
+        const snapshot = copy.cloneNode(false);
+        snapshot.append(copy.querySelector('.card-marquee__text').cloneNode(true));
+        highlightContent.replaceChildren(snapshot);
+        highlightImage.src = image.currentSrc || image.src;
+        highlightImage.alt = image.alt;
+        highlightDialog.showModal();
+        highlightClose.focus({ preventScroll: true });
+      } catch (error) {
+        isHighlightOpen = false;
+        console.error('Não foi possível abrir o destaque da galeria.', error);
+        if (status) {
+          status.hidden = false;
+          status.textContent = 'Não foi possível abrir a foto. Tente novamente ou selecione outra.';
+        }
+        applyPlaybackState();
+      }
+    }
+
+    function closeHighlight() {
+      if (!highlightDialog?.open || highlightClosing) return;
+      if (motionPreference.matches) {
+        highlightDialog.close();
+        return;
+      }
+      highlightClosing = highlightDialog.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 180, easing: 'ease-in', fill: 'forwards'
+      });
+      highlightClosing.onfinish = () => highlightDialog.close();
+    }
+
+    highlightButton?.addEventListener('click', openHighlight);
+    highlightClose?.addEventListener('click', closeHighlight);
+    highlightDialog?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeHighlight();
+    });
+    highlightDialog?.addEventListener('close', () => {
+      if (highlightClosing) highlightClosing.cancel();
+      highlightClosing = null;
+      isHighlightOpen = false;
+      highlightContent?.replaceChildren();
+      highlightButton?.focus({ preventScroll: true });
+      applyPlaybackState();
+    });
 
     if (shouldPlay) resumeHold();
     else pauseHold();
@@ -2819,6 +2899,7 @@ function initGalleryCarousel() {
     watchCardImage(card);
     if (emptyMessage) emptyMessage.hidden = true;
     if (copy) copy.hidden = false;
+    if (highlightButton) highlightButton.hidden = false;
     if (cardsViewport) cardsViewport.hidden = false;
     if (cards.length === 1) {
       setCurrentCard(0);

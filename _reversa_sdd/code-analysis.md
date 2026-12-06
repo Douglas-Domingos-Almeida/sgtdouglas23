@@ -87,11 +87,11 @@ O módulo publica notícias na página inicial e na listagem, permite consultar 
 
 ### Fluxo de controle
 
-1. `loadCompetitions` consulta `GET /competicoes`; com resposta válida, atualiza os carrosséis e a lista administrativa. Em erro, desativa filtros e informa a falha tanto na administração quanto nas áreas públicas (`js/competitions.js:342`).
-2. `renderCarousels` distribui os registros em Nacional e Internacional, mostra o estado vazio para categorias sem itens e inicializa cada carrossel no primeiro registro (`js/competitions.js:284`).
-3. `updateCarousel` calcula a distância circular de cada cartão ao índice ativo; limita a pilha visual, atualiza `aria-hidden`, z-index e o painel de detalhes. A navegação manual usa índice modular e aceita botões, setas e gesto horizontal (`js/competitions.js:199`, `js/competitions.js:272`, `js/competitions.js:620`).
-4. A rotação automática aguarda um segundo e só progride quando habilitada, visível, sem hover e com a página visível. O estado inicial respeita `prefers-reduced-motion`; `IntersectionObserver` controla visibilidade, e a animação pode ser pausada/retomada mantendo o tempo restante (`js/competitions.js:245`, `js/competitions.js:592`, `js/competitions.js:634`).
-5. O formulário exige nome e imagem, valida limites e coerência de datas, converte JPG/PNG para data URL e envia `POST` ou `PUT`. A edição preserva a imagem existente se não for removida/substituída. A lista administrativa filtra por categoria; excluir exige confirmação e envia `DELETE` (`js/competitions.js:368`, `js/competitions.js:403`, `js/competitions.js:465`, `js/competitions.js:539`).
+1. `loadCompetitions` consulta `GET /competicoes`; com resposta válida, atualiza os carrosséis e a lista administrativa. Em erro, desativa filtros e informa a falha tanto na administração quanto nas áreas públicas (`js/competitions.js`).
+2. `renderCarousels` distribui os registros em Nacional e Internacional, mostra o estado vazio para categorias sem itens e inicializa cada carrossel no primeiro registro (`js/competitions.js`).
+3. `updateCarousel` apresenta a imagem ativa e, quando há mais de um registro, as prévias anterior e próxima; atualiza o contador e o painel de detalhes. A navegação manual usa índice modular e aceita botões, setas do teclado e gesto horizontal (`js/competitions.js`).
+4. `moveCarousel` anima imagens e título por 700 ms, enfileira comandos durante a transição e respeita `prefers-reduced-motion`. Não há avanço automático; cada categoria tem estado independente (`js/competitions.js`).
+5. O formulário exige nome e imagem, valida limites e coerência de datas, converte JPG/PNG para data URL e envia `POST` ou `PUT`. A edição preserva a imagem existente se não for removida/substituída. A lista administrativa filtra por categoria; excluir exige confirmação e envia `DELETE` (`js/competitions.js`).
 6. No backend, `POST`, `PUT` e `PATCH` recebem validação específica antes do CRUD compartilhado. Leitura pública usa o CRUD genérico; mutações dependem do middleware comum de sessão e CSRF (`BackEnd/server.js:338`, `BackEnd/server.js:758`, `BackEnd/server.js:815`).
 
 ### Regras e algoritmos
@@ -104,8 +104,8 @@ O módulo publica notícias na página inicial e na listagem, permite consultar 
 | Datas previstas podem estar ausentes. Se `expectedEndDate` for enviado, as datas inicial e final devem ser preenchidas juntas, válidas em `YYYY-MM-DD`, e a final não pode anteceder a inicial. Payloads legados sem `expectedEndDate` ainda são aceitos. | `BackEnd/server.js:113`, `BackEnd/test/server.test.js:397` | 🟢 |
 | Imagem é obrigatória na API; aceita data URL PNG/JPEG até 2 MiB e a assinatura binária deve corresponder ao formato declarado. | `BackEnd/server.js:117`, `BackEnd/test/server.test.js:340` | 🟢 |
 | Não se permite nome normalizado duplicado dentro da mesma categoria; identificadores existentes não podem ser alterados em `PUT`/`PATCH`. | `BackEnd/server.js:790`, `BackEnd/server.js:802` | 🟢 |
-| Autoplay roda a cada 1.000 ms e pausa sem itens suficientes, fora da viewport, em hover, quando o documento está oculto ou quando movimento reduzido é ativado. | `js/competitions.js:245`, `js/competitions.js:634` | 🟢 |
-| A rotação visual é cíclica; os cartões a mais de duas posições recebem estado `outside`, e o painel detalhado acompanha o cartão ativo. | `js/competitions.js:199` | 🟢 |
+| A navegação é manual; com movimento reduzido, a troca ocorre sem animação. | `js/competitions.js` | 🟢 |
+| A navegação é cíclica; as prévias representam os vizinhos e o painel detalhado acompanha o item ativo. | `js/competitions.js` | 🟢 |
 
 ### Dados
 
@@ -125,7 +125,7 @@ O módulo publica notícias na página inicial e na listagem, permite consultar 
 ### Dependências, testes e limites observados
 
 - `UcaAdminAuth` executa requisições com credenciais/CSRF; o `MysqlStore` persiste dados e indexa a categoria (`BackEnd/mysql-store.js:8`, `BackEnd/mysql-store.js:60`).
-- O teste de API verifica formatos de imagem, tamanho, datas opcionais/em par e CRUD. Os testes do carrossel cobrem navegação cíclica, categorias vazias, foco/estado acessível, autoplay, pausa, visibilidade e movimento reduzido (`BackEnd/test/server.test.js:340`, `scripts/competition-carousel.test.js:140`).
+- O teste de API verifica formatos de imagem, tamanho, datas opcionais/em par e CRUD. Os testes do carrossel cobrem navegação cíclica, categorias vazias, independência, fila de transições, ausência de autoplay e movimento reduzido (`BackEnd/test/server.test.js:340`, `scripts/competition-carousel.test.js`).
 - O middleware compartilhado permite mutações a `admin` e `member`; um teste confirma explicitamente o cadastro de competição por um membro autenticado (`BackEnd/server.js:338`, `BackEnd/test/server.test.js:248`).
 - A interface renderiza os itens recebidos por categoria sem filtrar datas passadas; o campo é apresentado como “Data Prevista”, mas não há regra de expiração observada neste módulo.
 

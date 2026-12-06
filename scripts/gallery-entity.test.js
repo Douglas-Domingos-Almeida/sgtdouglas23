@@ -210,3 +210,63 @@ test('restaura o texto quando a expansão é interrompida', () => {
   cancel();
   assert.equal(classes.has('is-expanding'), false);
 });
+
+test('destaque usa a foto selecionada e mantém o carrossel pausado', async () => {
+  const start = source.indexOf('  async function openHighlight()');
+  const end = source.indexOf('  function closeHighlight()', start);
+  assert.ok(start >= 0 && end > start);
+  const image = { currentSrc: 'foto-selecionada', alt: 'Fotografia selecionada' };
+  const highlightImage = {};
+  const highlightContent = { replaceChildren(child) { this.child = child; } };
+  const highlightDialog = { showModal() { this.open = true; } };
+  const highlightClose = { focus() { this.focused = true; } };
+  let cancellations = 0;
+  const controls = vm.runInNewContext(`(() => {
+    let isHighlightOpen = false, currentIndex = 1, holdRemaining = 0;
+    ${source.slice(start, end)}
+    return { openHighlight, state: () => ({ isHighlightOpen, currentIndex, holdRemaining }) };
+  })()`, {
+    cards: [{}, { querySelector: () => image }],
+    copy: {
+      cloneNode: () => ({ append(child) { this.child = child; } }),
+      querySelector: () => ({ cloneNode: () => ({ textContent: 'Mensagem atual' }) })
+    },
+    highlightDialog, highlightImage, highlightContent, highlightClose,
+    cancelCurrentCycle: () => { cancellations += 1; },
+    window: { clearTimeout() {} }, scrollTimer: 0, holdDuration: 3500,
+    applyPlaybackState() {}, ensureImageReady: async () => {}, console
+  });
+  await controls.openHighlight();
+  await controls.openHighlight();
+  assert.equal(controls.state().isHighlightOpen, true);
+  assert.equal(controls.state().currentIndex, 1);
+  assert.equal(controls.state().holdRemaining, 3500);
+  assert.equal(cancellations, 1);
+  assert.equal(highlightImage.src, 'foto-selecionada');
+  assert.equal(highlightImage.alt, 'Fotografia selecionada');
+  assert.equal(highlightContent.child.child.textContent, 'Mensagem atual');
+  assert.equal(highlightDialog.open, true);
+  assert.equal(highlightClose.focused, true);
+});
+
+test('falha de carregamento do destaque é informada e libera o carrossel', async () => {
+  const start = source.indexOf('  async function openHighlight()');
+  const end = source.indexOf('  function closeHighlight()', start);
+  const status = {};
+  const controls = vm.runInNewContext(`(() => {
+    let isHighlightOpen = false, currentIndex = 0, holdRemaining = 0;
+    ${source.slice(start, end)}
+    return { openHighlight, isOpen: () => isHighlightOpen };
+  })()`, {
+    cards: [{ querySelector: () => ({}) }], copy: {},
+    highlightDialog: {}, highlightImage: {}, highlightContent: {}, highlightClose: {},
+    cancelCurrentCycle() {}, window: { clearTimeout() {} }, scrollTimer: 0,
+    holdDuration: 3500, applyPlaybackState() {},
+    ensureImageReady: async () => { throw new Error('Imagem indisponível'); },
+    status, console: { error() {} }
+  });
+  await controls.openHighlight();
+  assert.equal(controls.isOpen(), false);
+  assert.equal(status.hidden, false);
+  assert.match(status.textContent, /Não foi possível abrir a foto/);
+});

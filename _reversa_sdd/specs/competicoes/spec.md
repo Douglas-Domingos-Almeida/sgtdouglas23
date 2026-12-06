@@ -24,10 +24,14 @@ cadastrem, editem e excluam os registros.
 ## Critérios de aceite observados
 
 1. Os carrosséis separam as categorias e mostram estado vazio quando não há itens.
-2. Navegação cíclica funciona por controles, teclado e toque; autoplay respeita visibilidade,
-   interação e `prefers-reduced-motion`.
-3. API rejeita categoria/status, imagem, datas e duplicidade inválidos.
-4. Edição pode preservar a imagem existente; exclusão requer confirmação na UI.
+2. Cada carrossel apresenta a imagem ativa e prévias anterior e próxima, com navegação manual
+   cíclica por controles, teclado e toque, sem avanço automático.
+3. As transições verticais duram 700 ms; movimento reduzido elimina a animação. Os carrosséis
+   são independentes e preservam as imagens e informações originais.
+4. API rejeita categoria/status, imagem, datas e duplicidade inválidos.
+5. Edição pode preservar a imagem existente; exclusão requer confirmação na UI.
+6. O botão abaixo da imagem ativa de cada carrossel abre a visualização ampliada, preservando suas
+   proporções; fechar ou pressionar Escape retorna ao carrossel sem mudar a seleção.
 
 ## Limites e rastreabilidade
 

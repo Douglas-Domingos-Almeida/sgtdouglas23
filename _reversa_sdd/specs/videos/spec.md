@@ -28,6 +28,14 @@ Combinar vídeos editoriais locais com vídeos enviados por associados como link
 4. Arquivo servido define tipo MIME, `nosniff` e CSP sandbox.
 5. Snapshot inclui metadados permitidos e vídeo referenciado; build falha se o arquivo faltar.
 
+Na página inicial, o slider apresenta texto e palco em colunas equilibradas em telas largas.
+Até 1100 px, a apresentação passa a uma coluna; até 640 px, o palco precede o texto.
+O fundo do slider usa tons sólidos associados ao vídeo; o palco vertical apresenta o vídeo
+central e as prévias desfocadas acima e abaixo. Até 640 px, as setas ficam abaixo do palco.
+A reprodução continua sob controle do visitante.
+Durante a reprodução, o player ocupa temporariamente a seção, preservando a proporção do vídeo;
+ao pausar, terminar ou falhar, retorna ao tamanho e à posição anteriores.
+
 ## Limites e rastreabilidade
 
 - Vídeos editoriais e registros da API são fontes diferentes; metadados editoriais locais não são

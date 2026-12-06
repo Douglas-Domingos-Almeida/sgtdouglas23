@@ -27,6 +27,8 @@ registros.
    movimento reduzido.
 3. Falha de imagem preserva o fundo anterior e informa estado.
 4. Edição sem nova imagem não remove a imagem existente; exclusão afeta somente o ID informado.
+5. O destaque abre a foto selecionada sem recorte, com a mensagem atual; o retorno preserva a
+   seleção e retoma o comportamento do carrossel.
 
 ## Limites e rastreabilidade
 

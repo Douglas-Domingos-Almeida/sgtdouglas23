@@ -19,8 +19,12 @@
   const cancelEditButton = document.getElementById('competitionCancelEdit');
   const removeImageButton = document.getElementById('competitionRemoveImage');
   const tracks = [...document.querySelectorAll('[data-competition-track]')];
+  const imageViewer = document.querySelector('[data-competition-image-viewer]');
+  const expandedImage = imageViewer?.querySelector('[data-competition-image-expanded]');
+  const closeImageButton = imageViewer?.querySelector('[data-competition-image-close]');
+  const imageViewerError = imageViewer?.querySelector('[data-competition-image-error]');
   const carouselEntries = new WeakMap();
-  const carouselPlayback = new WeakMap();
+  const carouselStates = new WeakMap();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const siteRoot = document.currentScript?.src
     ? new URL('../', document.currentScript.src)
@@ -33,6 +37,19 @@
   let imageRemoved = false;
 
   if (!form && tracks.length === 0) return;
+
+  if (tracks.length && (!imageViewer || !expandedImage || !closeImageButton || !imageViewerError)) {
+    console.error('Não foi possível iniciar a visualização ampliada das competições.');
+  }
+  closeImageButton?.addEventListener('click', () => imageViewer.close());
+  imageViewer?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    imageViewer.close();
+  });
+  if (expandedImage && imageViewerError) {
+    expandedImage.addEventListener('error', () => { imageViewerError.hidden = false; });
+  }
 
   function resolveImage(source) {
     return /^data:image\//i.test(String(source))
@@ -92,7 +109,7 @@
     return icon;
   }
 
-  function createImageCard(item) {
+  function createImageCard(item, action = null) {
     const card = document.createElement('div');
     card.className = 'competition-card';
 
@@ -108,9 +125,25 @@
       unavailable.setAttribute('aria-label', `Imagem indisponível para ${item.name}`);
       unavailable.textContent = 'Imagem indisponível';
       image.replaceWith(unavailable);
+      if (viewButton) viewButton.hidden = true;
     }, { once: true });
 
     card.append(image);
+    let viewButton = null;
+    if (action && imageViewer && expandedImage && closeImageButton && imageViewerError) {
+      viewButton = document.createElement('button');
+      viewButton.type = 'button';
+      viewButton.className = 'competition-card__view';
+      viewButton.textContent = 'Ver Informações';
+      viewButton.setAttribute('aria-label', `Ver informações: ${item.name}`);
+      viewButton.addEventListener('click', () => {
+        imageViewerError.hidden = true;
+        expandedImage.src = image.currentSrc || image.src;
+        expandedImage.alt = image.alt;
+        imageViewer.showModal();
+      });
+      action.append(viewButton);
+    }
     return card;
   }
 
@@ -198,87 +231,142 @@
 
   function updateCarousel(carousel) {
     const track = carousel.querySelector('.competition-carousel__track');
+    const action = carousel.querySelector('.competition-carousel__action');
     const details = carousel.querySelector('.competition-carousel__details');
     const previous = carousel.querySelector('.news-carousel__button--previous');
     const next = carousel.querySelector('.news-carousel__button--next');
     const pause = carousel.querySelector('.competition-carousel__pause');
-    if (!track || !details || !previous || !next || !pause) return;
+    if (!track || !action || !details || !previous || !next || !pause) return;
 
-    const cards = [...track.children];
     const entries = carouselEntries.get(carousel) || [];
-    const maxIndex = Math.max(0, cards.length - 1);
+    const maxIndex = Math.max(0, entries.length - 1);
     const index = Math.min(Number(carousel.dataset.index || 0), maxIndex);
     carousel.dataset.index = String(index);
-    cards.forEach((card, cardIndex) => {
-      const linearDistance = cardIndex - index;
-      const forwardDistance = (linearDistance + cards.length) % cards.length;
-      const distance = forwardDistance > cards.length / 2
-        || (forwardDistance === cards.length / 2 && linearDistance < 0)
-        ? forwardDistance - cards.length
-        : forwardDistance;
-      const offset = Math.max(-3, Math.min(3, distance));
-      card.style.setProperty('--stack-y', `${offset * 25}%`);
-      card.style.setProperty('--stack-scale', String(1 - Math.min(Math.abs(offset), 2) * 0.13));
-      card.style.zIndex = String(4 - Math.min(Math.abs(distance), 3));
-      card.setAttribute('aria-hidden', distance === 0 ? 'false' : 'true');
-      card.classList.toggle('competition-card--active', distance === 0);
-      card.classList.toggle('competition-card--outside', Math.abs(distance) > 2);
-    });
+    const cards = [];
+    action.replaceChildren();
+    if (entries.length > 1) {
+      [['previous', (index - 1 + entries.length) % entries.length], ['next', (index + 1) % entries.length]]
+        .forEach(([position, entryIndex]) => {
+          const card = createImageCard(entries[entryIndex]);
+          card.classList.add(`competition-card--${position}`);
+          card.setAttribute('aria-hidden', 'true');
+          cards.push(card);
+        });
+    }
+    if (entries[index]) {
+      const card = createImageCard(entries[index], action);
+      card.classList.add('competition-card--active');
+      cards.push(card);
+      const position = document.createElement('p');
+      position.className = 'competition-carousel__position';
+      position.textContent = `${String(index + 1).padStart(2, '0')} / ${String(entries.length).padStart(2, '0')}`;
+      position.setAttribute('aria-label', `Competição ${index + 1} de ${entries.length}`);
+      cards.push(position);
+    }
+    track.replaceChildren(...cards);
     details.replaceChildren(...(entries[index] ? [createCompetitionDetails(entries[index])] : []));
     previous.hidden = maxIndex === 0;
     next.hidden = maxIndex === 0;
     previous.disabled = maxIndex === 0;
     next.disabled = maxIndex === 0;
-    pause.hidden = maxIndex === 0;
-    updatePlaybackButton(carousel);
+    pause.hidden = true;
   }
 
-  function updatePlaybackButton(carousel) {
-    const pause = carousel.querySelector('.competition-carousel__pause');
-    const state = carouselPlayback.get(carousel);
-    if (!pause || !state) return;
-    pause.textContent = state.enabled ? 'Pausar movimento' : 'Retomar movimento';
-    const category = carousel.dataset.competitionCarousel === 'Nacional' ? 'nacionais' : 'internacionais';
-    pause.setAttribute('aria-label', `${pause.textContent} das competições ${category}`);
-  }
-
-  function syncCarouselAutoplay(carousel, delay = 1000) {
-    const state = carouselPlayback.get(carousel);
-    if (!state) return;
-    window.clearTimeout(state.timer);
-    state.timer = null;
-    if (!state.enabled || !state.visible || state.hovered || document.hidden
-      || carousel.querySelector('.competition-carousel__track').children.length < 2) return;
-    state.timer = window.setTimeout(() => moveCarousel(carousel, 1, true), delay);
-  }
-
-  function resumeCarouselMotion(state) {
-    state.pausedAnimations.forEach((animation) => animation.play());
-    state.pausedAnimations = [];
-    const remaining = state.remaining;
-    state.remaining = 0;
-    return remaining;
-  }
-
-  function pauseCarouselMotion(carousel, state) {
-    if (state.pausedAnimations.length) return;
-    state.pausedAnimations = [...carousel.querySelector('.competition-carousel__track').children]
-      .flatMap((card) => card.getAnimations().filter((animation) => animation.playState === 'running'));
-    state.remaining = Math.max(0, ...state.pausedAnimations.map((animation) =>
-      animation.effect.getComputedTiming().endTime - (animation.currentTime || 0)));
-    state.pausedAnimations.forEach((animation) => animation.pause());
-  }
-
-  function moveCarousel(carousel, direction, automatic = false) {
-    const total = carousel.querySelector('.competition-carousel__track').children.length;
+  function moveCarousel(carousel, direction) {
+    const entries = carouselEntries.get(carousel) || [];
+    const total = entries.length;
     if (total < 2) return;
-    resumeCarouselMotion(carouselPlayback.get(carousel));
+    const state = carouselStates.get(carousel);
+    if (state.transition) {
+      state.queue.push(direction);
+      return;
+    }
     const index = Number(carousel.dataset.index || 0);
+    const track = carousel.querySelector('.competition-carousel__track');
+    const details = carousel.querySelector('.competition-carousel__details');
+    const oldCards = [...track.querySelectorAll('.competition-card')];
+    const oldTitle = details.querySelector('.competition-card__title');
+    const oldTitleText = oldTitle ? oldTitle.textContent : '';
     carousel.dataset.index = String((index + direction + total) % total);
-    carousel.style.setProperty('--competition-motion-duration', '550ms');
-    carousel.querySelector('.competition-carousel__details').setAttribute('aria-live', automatic ? 'off' : 'polite');
     updateCarousel(carousel);
-    syncCarouselAutoplay(carousel);
+    if (reducedMotion.matches || document.hidden) {
+      while (state.queue.length) {
+        const queued = state.queue.shift();
+        carousel.dataset.index = String((Number(carousel.dataset.index) + queued + total) % total);
+      }
+      updateCarousel(carousel);
+      return;
+    }
+
+    const newCards = [...track.querySelectorAll('.competition-card')];
+    const options = { duration: 700, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' };
+    const animations = [];
+    oldCards.forEach((card) => {
+      card.setAttribute('aria-hidden', 'true');
+      card.inert = true;
+      track.append(card);
+      const active = card.classList.contains('competition-card--active');
+      const distance = active ? 45 : card.classList.contains('competition-card--previous') ? 20 : 36;
+      const style = getComputedStyle(card);
+      animations.push(card.animate(active ? [
+        { transform: 'translateY(0) scale(1)', opacity: 1, filter: 'blur(0px)' },
+        { transform: `translateY(${-direction * 20}%) scale(0.9)`, opacity: 0.65, filter: 'blur(2px)' },
+        { transform: `translateY(${-direction * distance}%) scale(0.8)`, opacity: 0, filter: 'blur(0px)' }
+      ] : [
+        { transform: 'translateY(0)', opacity: style.opacity, filter: style.filter },
+        { transform: `translateY(${-direction * distance}%)`, opacity: 0, filter: style.filter }
+      ], options));
+    });
+    newCards.forEach((card) => {
+      const active = card.classList.contains('competition-card--active');
+      const distance = active ? 45 : card.classList.contains('competition-card--previous') ? 20 : 36;
+      const style = getComputedStyle(card);
+      animations.push(card.animate(active ? [
+        { transform: `translateY(${direction * distance}%) scale(0.8)`, opacity: 0, filter: 'blur(2px)' },
+        { transform: `translateY(${direction * 20}%) scale(0.9)`, opacity: 0.75, filter: 'blur(1px)' },
+        { transform: 'translateY(0) scale(1)', opacity: 1, filter: 'blur(0px)' }
+      ] : [
+        { transform: `translateY(${direction * distance}%)`, opacity: 0, filter: style.filter },
+        { transform: 'translateY(0)', opacity: style.opacity, filter: style.filter }
+      ], options));
+    });
+    const newTitle = details.querySelector('.competition-card__title');
+    if (newTitle && oldTitleText) {
+      const snapshot = document.createElement('span');
+      snapshot.className = 'competition-carousel__title-snapshot';
+      snapshot.textContent = oldTitleText;
+      snapshot.setAttribute('aria-hidden', 'true');
+      newTitle.parentElement.append(snapshot);
+      const exitMask = direction > 0 ? 'inset(0 0 100% 0)' : 'inset(100% 0 0 0)';
+      const entranceMask = direction > 0 ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)';
+      animations.push(snapshot.animate([
+        { transform: 'translateY(0)', opacity: 1, clipPath: 'inset(0)' },
+        { transform: `translateY(${-direction * 20}%)`, opacity: 0, clipPath: exitMask, offset: 0.45 },
+        { transform: `translateY(${-direction * 20}%)`, opacity: 0, clipPath: exitMask }
+      ], options));
+      animations.push(newTitle.animate([
+        { clipPath: entranceMask },
+        { clipPath: entranceMask, offset: 0.55 },
+        { clipPath: 'inset(0)' }
+      ], options));
+      state.titleSnapshot = snapshot;
+    }
+    const transition = animations[animations.length - 1];
+    state.transition = transition;
+    state.animations = animations;
+    state.oldCards = oldCards;
+    const finish = () => {
+      if (state.transition !== transition) return;
+      state.transition = null;
+      animations.forEach((animation) => animation.cancel());
+      oldCards.forEach((card) => card.remove());
+      if (state.titleSnapshot) state.titleSnapshot.remove();
+      state.titleSnapshot = null;
+      const queued = state.queue.shift();
+      if (queued) moveCarousel(carousel, queued);
+    };
+    transition.onfinish = finish;
+    transition.oncancel = finish;
   }
 
   function renderCarousels() {
@@ -287,29 +375,14 @@
       const entries = competitions.filter((item) => item.category === category);
       const carousel = track.closest('.competition-carousel');
       const emptyMessage = document.querySelector(`[data-competition-empty="${category}"]`);
-      if (carousel) resumeCarouselMotion(carouselPlayback.get(carousel));
-      track.replaceChildren(...entries.map(createImageCard));
       if (emptyMessage) emptyMessage.hidden = entries.length > 0;
       if (carousel) {
-        carouselPlayback.get(carousel).hovered = false;
-        [...track.children].forEach((card) => {
-          card.addEventListener('mouseenter', () => {
-            const state = carouselPlayback.get(carousel);
-            state.hovered = true;
-            pauseCarouselMotion(carousel, state);
-            syncCarouselAutoplay(carousel);
-          });
-          card.addEventListener('mouseleave', () => {
-            const state = carouselPlayback.get(carousel);
-            state.hovered = false;
-            if (state.enabled) resumeCarouselMotion(state);
-            syncCarouselAutoplay(carousel);
-          });
-        });
+        const state = carouselStates.get(carousel);
+        state.queue.length = 0;
+        if (state.transition) state.transition.finish();
         carouselEntries.set(carousel, entries);
         carousel.dataset.index = '0';
         updateCarousel(carousel);
-        syncCarouselAutoplay(carousel);
       }
     });
   }
@@ -586,30 +659,10 @@
   carousels.forEach((carousel) => {
     const previous = carousel.querySelector('.news-carousel__button--previous');
     const next = carousel.querySelector('.news-carousel__button--next');
-    const pause = carousel.querySelector('.competition-carousel__pause');
     const move = (direction) => moveCarousel(carousel, direction);
-    carouselPlayback.set(carousel, {
-      enabled: !reducedMotion.matches,
-      visible: !('IntersectionObserver' in window),
-      hovered: false,
-      timer: null,
-      pausedAnimations: [],
-      remaining: 0
-    });
+    carouselStates.set(carousel, { transition: null, queue: [], titleSnapshot: null });
     previous.addEventListener('click', () => move(-1));
     next.addEventListener('click', () => move(1));
-    pause.addEventListener('click', () => {
-      const state = carouselPlayback.get(carousel);
-      state.enabled = !state.enabled;
-      let delay = 1000;
-      if (state.enabled && !state.hovered) {
-        delay = resumeCarouselMotion(state) || delay;
-      } else if (!state.enabled) {
-        pauseCarouselMotion(carousel, state);
-      }
-      updatePlaybackButton(carousel);
-      syncCarouselAutoplay(carousel, delay);
-    });
     carousel.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowLeft' && !previous.disabled) {
         event.preventDefault();
@@ -619,35 +672,60 @@
         move(1);
       }
     });
-    let touchStartX = null;
-    carousel.querySelector('.news-carousel__viewport').addEventListener('touchstart', (event) => {
-      touchStartX = event.changedTouches[0].clientX;
+    const viewport = carousel.querySelector('.news-carousel__viewport');
+    const track = carousel.querySelector('.competition-carousel__track');
+    let touchStart = null;
+    viewport.addEventListener('touchstart', (event) => {
+      if (event.target.closest('button, a')) return;
+      const touch = event.changedTouches[0];
+      touchStart = { x: touch.clientX, y: touch.clientY };
     }, { passive: true });
-    carousel.querySelector('.news-carousel__viewport').addEventListener('touchend', (event) => {
-      if (touchStartX === null) return;
-      const distance = event.changedTouches[0].clientX - touchStartX;
-      touchStartX = null;
-      if (Math.abs(distance) >= 40) move(distance < 0 ? 1 : -1);
+    viewport.addEventListener('touchmove', (event) => {
+      if (!touchStart) return;
+      const deltaX = event.changedTouches[0].clientX - touchStart.x;
+      const deltaY = event.changedTouches[0].clientY - touchStart.y;
+      if (Math.abs(deltaX) > 12 && Math.abs(deltaX) > Math.abs(deltaY)) event.preventDefault();
+    }, { passive: false });
+    viewport.addEventListener('touchend', (event) => {
+      if (!touchStart) return;
+      const deltaX = event.changedTouches[0].clientX - touchStart.x;
+      const deltaY = event.changedTouches[0].clientY - touchStart.y;
+      touchStart = null;
+      if (Math.abs(deltaX) > 52 && Math.abs(deltaX) > Math.abs(deltaY)) move(deltaX < 0 ? 1 : -1);
     }, { passive: true });
+    viewport.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+    let pointerFrame = 0;
+    let pointer = { x: 0, y: 0 };
+    track.addEventListener('pointermove', (event) => {
+      if (reducedMotion.matches || event.pointerType !== 'mouse') return;
+      const bounds = track.getBoundingClientRect();
+      pointer = { x: (event.clientX - bounds.left) / bounds.width - 0.5, y: (event.clientY - bounds.top) / bounds.height - 0.5 };
+      if (pointerFrame) return;
+      pointerFrame = window.requestAnimationFrame(() => {
+        track.querySelectorAll('.competition-card--previous, .competition-card--next').forEach((card) => {
+          const depth = card.classList.contains('competition-card--previous') ? 0.35 : 0.75;
+          card.style.setProperty('--pointer-x', `${pointer.x * depth * 14}px`);
+          card.style.setProperty('--pointer-y', `${pointer.y * depth * 14}px`);
+        });
+        pointerFrame = 0;
+      });
+    });
+    track.addEventListener('pointerleave', () => {
+      if (pointerFrame) window.cancelAnimationFrame(pointerFrame);
+      pointerFrame = 0;
+      track.querySelectorAll('.competition-card--previous, .competition-card--next').forEach((card) => {
+        card.style.setProperty('--pointer-x', '0px');
+        card.style.setProperty('--pointer-y', '0px');
+      });
+    });
   });
 
-  document.addEventListener('visibilitychange', () => carousels.forEach((carousel) => syncCarouselAutoplay(carousel)));
-  if ('IntersectionObserver' in window) {
-    const observer = new window.IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        carouselPlayback.get(entry.target).visible = entry.isIntersecting;
-        syncCarouselAutoplay(entry.target);
-      });
-    }, { threshold: 0.1 });
-    carousels.forEach((carousel) => observer.observe(carousel));
-  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) carousels.forEach((carousel) => carouselStates.get(carousel).transition?.finish());
+  });
   reducedMotion.addEventListener('change', (event) => {
     if (!event.matches) return;
-    carousels.forEach((carousel) => {
-      carouselPlayback.get(carousel).enabled = false;
-      updatePlaybackButton(carousel);
-      syncCarouselAutoplay(carousel);
-    });
+    carousels.forEach((carousel) => carouselStates.get(carousel).transition?.finish());
   });
 
   loadCompetitions();
