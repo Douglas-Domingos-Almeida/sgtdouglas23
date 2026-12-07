@@ -3523,6 +3523,12 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   padding: 52px 0 70px;
 }
 
+.abram-card__search-submit--has-text:disabled {
+  background: var(--green);
+  color: var(--paper);
+  opacity: 1;
+}
+
 .athlete-profile__card {
   background: var(--paper);
   border: 1px solid var(--border);

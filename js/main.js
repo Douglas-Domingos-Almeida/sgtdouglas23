@@ -2955,6 +2955,21 @@ function initGalleryCarousel() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  const abramAthleteSearchInput = document.getElementById('abram-athlete-search');
+  const abramCardSearchButton = document.querySelector('.abram-card__search-submit');
+
+  if (abramAthleteSearchInput && abramCardSearchButton) {
+    const updateAbramCardSearchButtonAppearance = () => {
+      abramCardSearchButton.classList.toggle(
+        'abram-card__search-submit--has-text',
+        abramAthleteSearchInput.value.trim().length > 0
+      );
+    };
+
+    abramAthleteSearchInput.addEventListener('input', updateAbramCardSearchButtonAppearance);
+    updateAbramCardSearchButtonAppearance();
+  }
+
   initGalleryCarousel();
   initPhotoRegistration();
   initTestimonialActions();
