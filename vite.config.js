@@ -8,10 +8,14 @@ import { collectUploadedVideos, createPublicSnapshot } from './scripts/public-sn
 const require = createRequire(import.meta.url);
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const scripts = ['text-utils.js', 'video-slider-data.js', 'main.js', 'news.js', 'admin-auth.js', 'competitions.js'];
+const scripts = ['text-utils.js', 'video-slider-data.js', 'main.js', 'carteira.js', 'news.js', 'admin-auth.js', 'competitions.js'];
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const snapshot = mode === 'public-snapshot';
+  const localCarteira = process.env.UCA_CARTEIRA_LOCAL_API;
+  if (command === 'serve' && localCarteira !== undefined && !['true', 'false'].includes(localCarteira)) {
+    throw new Error('UCA_CARTEIRA_LOCAL_API deve ser true ou false.');
+  }
   return {
     server: {
       fs: {
@@ -23,6 +27,20 @@ export default defineConfig(({ mode }) => {
       }
     },
     plugins: [{
+      name: 'uca-carteira-local-api',
+      apply: 'serve',
+      transformIndexHtml(html, context) {
+        if (localCarteira !== 'true') return html;
+        if (context?.filename && path.resolve(context.filename) !== path.join(root, 'index.html')) return html;
+        if (!html.includes('<meta name="uca-carteira-api-base" content="">')) {
+          throw new Error('Meta da API da carteira ausente ou já configurada.');
+        }
+        return html.replace(
+          '<meta name="uca-carteira-api-base" content="">',
+          '<meta name="uca-carteira-api-base" content="http://127.0.0.1:3001">'
+        );
+      }
+    }, {
       name: 'uca-public-assets',
       apply: 'build',
       transformIndexHtml: {

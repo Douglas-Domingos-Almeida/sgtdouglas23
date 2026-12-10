@@ -214,7 +214,64 @@ Configure `uca-api-base` nos dois documentos HTML para a origem HTTPS da API, e 
 
 Guarde as configurações fora do repositório, em variáveis protegidas pelo ambiente de execução ou em um gerenciador de segredos. Não compartilhe nem versione credenciais ou arquivos de configuração locais.
 
-As sessões são mantidas em memória e expiram em oito horas; reiniciar a API encerra as sessões. Esta implementação é para uma única instância. Ambientes com múltiplas instâncias precisam de armazenamento de sessão compartilhado e limitação de tentativas no proxy antes da implantação.
+Na API administrativa existente, as sessões são mantidas em memória e expiram em oito horas; reiniciar a API encerra as sessões. Esta implementação é para uma única instância. Ambientes com múltiplas instâncias precisam de armazenamento de sessão compartilhado e limitação de tentativas no proxy antes da implantação.
+
+### Backend isolado da Carteira ABRAM
+
+O backend da carteira é separado da API existente. A interface da carteira permanece desativada enquanto a meta `uca-carteira-api-base` de `index.html` estiver vazia. O esquema proposto em `BackEnd\carteira-schema.sql` **não é aplicado automaticamente**. Não o execute no banco ativo sem autorização, backup e validação prévios. Sua chave estrangeira exige a tabela existente `Associados` com `linha_planilha` como chave compatível. Se já houver tabelas da carteira de uma versão anterior, o arquivo de criação não constitui uma migração: a versão atual removeu as colunas `must_change_password` e `temporary_password_expires_at` de `carteira_accounts`, e será necessário planejar uma migração específica que preserve os dados existentes.
+
+#### Fluxo de acesso do associado
+
+O login do associado usa o **número BRA** como identificador:
+
+1. **Primeiro acesso** (`POST /auth/member/first-access` com `bra` e `cpf`): o associado informa o BRA e os **cinco últimos dígitos do CPF**. Esses dígitos não são senha nem autenticam sozinhos: se o cadastro conferir, houver conta com e-mail previamente cadastrado e validado pela UCA e ainda não existir senha individual, um código de uso único (6 dígitos, 10 minutos, até 5 tentativas) é enviado a esse e-mail. A resposta é sempre `202` com mensagem uniforme, para não revelar se um BRA ou CPF está cadastrado.
+2. **Validação e criação da senha** (`POST /auth/member/first-access/verify` com `bra`, `cpf`, `code` e `password`): valida o código e **obriga a criação da senha individual** (10 a 1024 caracteres) na mesma operação, antes de qualquer exibição da carteira. Em caso de sucesso, o e-mail pendente é promovido a confirmado, sessões anteriores são revogadas e uma sessão autenticada é criada.
+3. **Acessos seguintes** (`POST /auth/member/login` com `bra` e `password`): BRA e senha individual, com verificação em tempo constante e resposta uniforme `401` para credenciais inválidas.
+4. **Consulta da carteira** (`GET /carteira`): retorna somente os dados do próprio associado e exige sessão criada por BRA e senha individual; sessões criadas apenas por código de e-mail não exibem a carteira.
+
+`POST /auth/member/password` permite a troca voluntária da senha (exige a senha atual e revoga as sessões). `POST /admin/associados/:id/reset-acesso` permite que a administração redefina o acesso de um associado: a senha individual é removida, sessões e códigos pendentes são invalidados e o associado precisa refazer o primeiro acesso completo (CPF, código por e-mail e nova senha); a ação é auditada como `PASSWORD_RESET`. BRAs duplicados no cadastro bloqueiam o acesso até correção administrativa.
+
+Para um ambiente autorizado e isolado, configure as credenciais MySQL existentes e:
+
+- `CARTEIRA_DATABASE`: nome explícito do banco que contém `Associados` e as tabelas da carteira.
+- `CARTEIRA_SECRET`: segredo aleatório de 32 bytes codificado em 64 caracteres hexadecimais; preserve-o em um gerenciador de segredos.
+- `CARTEIRA_APP_ORIGIN`: origem exata do site, sem caminho.
+- `CARTEIRA_SMTP_HOST`, `CARTEIRA_SMTP_PORT`, `CARTEIRA_SMTP_USER`, `CARTEIRA_SMTP_PASSWORD` e `CARTEIRA_SMTP_FROM`: SMTP autenticado com TLS, necessário apenas para operações que enviam códigos por e-mail. Sem essas variáveis, a solicitação de código retorna erro explícito; configuração parcial impede a inicialização.
+- `CARTEIRA_PORT`: porta local da API, opcional (padrão `3001`).
+- `CARTEIRA_INSECURE_LOCAL=true`: somente para testes HTTP locais, nunca em produção.
+- `CARTEIRA_TRUST_LOCAL_PROXY=true`: habilita a identificação do IP por um proxy reverso na própria máquina. Em produção é obrigatório configurar um proxy confiável que **sobrescreva**, em vez de aceitar do cliente, o cabeçalho `X-Forwarded-For`; o acesso direto deve permanecer restrito ao loopback.
+- `CARTEIRA_ALLOW_CPF_ONLY=true`: habilita a consulta somente por CPF **exclusivamente em testes locais**, com origem HTTP de loopback; o servidor recusa essa opção em produção. Por padrão ela está desativada.
+
+Após aprovação da estrutura e do banco, `node BackEnd\scripts\carteira-bootstrap-admin.js` cria interativamente a primeira conta administrativa, com senha não exibida e e-mail pendente. Esse comando altera o banco configurado e não deve ser executado antes da autorização. O e-mail precisa ter sido validado previamente pela UCA; sua confirmação posterior exige a senha administrativa e o código enviado ao endereço. A API inicia com `node BackEnd\carteira-server.js` e escuta apenas em `127.0.0.1`; HTTPS e proxy reverso devem ser configurados externamente. Não compartilhe nem versione senhas, códigos, tokens ou o segredo.
+
+A interface de testes locais pode consultar `POST /consulta/cpf` apenas pelo CPF, quando a opção `CARTEIRA_ALLOW_CPF_ONLY` estiver habilitada. **CPF não autentica identidade:** qualquer pessoa que conheça um CPF pode obter os dados e a fotografia associados; esse endpoint é recusado em produção e não é usado pela interface do site. Os zeros à esquerda são preservados e o campo Nº Registro permanece vazio até confirmação de sua origem.
+
+O acesso administrativo continua usando `POST /auth/code` e `POST /auth/verify` com senha e código por e-mail; a autenticação legada do site não foi alterada. `GET /auth/session` e `POST /auth/logout` gerenciam a sessão. As operações administrativas de e-mail, CPF e foto continuam protegidas por sessão, origem e token CSRF. A auditoria registra IDs internos e tipo de alteração, sem CPF, e-mail, foto ou credenciais.
+
+Para executar somente o ambiente sintético, sem MySQL nem SMTP, use dois terminais PowerShell na raiz do projeto:
+
+```powershell
+# Terminal 1: API sintética em 127.0.0.1:3001, com registros em memória
+node BackEnd\scripts\carteira-sintetica.js
+
+# Terminal 2: frontend em http://127.0.0.1:5173
+$env:UCA_CARTEIRA_LOCAL_API = 'true'
+.\node_modules\.bin\vite.cmd --host 127.0.0.1 --port 5173 --strictPort
+```
+
+No modo sintético, o código do primeiro acesso é exibido no terminal da API em vez de ser enviado por e-mail. Use **BRA `BRA 0001`** com os dígitos **`00191`** para percorrer o primeiro acesso completo (código no terminal e criação de senha), ou **BRA `BRA 0002`** com a senha **`senha-sintetica-demo`** para o acesso recorrente com fotografia sintética. O frontend e a API devem usar a mesma origem de site: caso a porta do frontend seja alterada, defina `CARTEIRA_APP_ORIGIN` no terminal da API sintética com a nova origem exata antes de iniciá-la. A variável `UCA_CARTEIRA_LOCAL_API` configura a URL da API apenas no servidor de desenvolvimento; não modifica os builds. Sem ela, a meta `uca-carteira-api-base` continua vazia.
+
+Não use `npm run dev` para esse teste isolado: esse comando também inicia a API existente, que utiliza MySQL. A API real da carteira ainda exige banco explicitamente configurado, tabelas auxiliares e um segredo; sua inicialização remove registros temporários expirados. Não a aponte para o banco ativo sem autorização.
+
+O campo `Associados.foto` é lido pela API, não por uma URL de arquivo público. Isso não comprova a segurança do banco real, nem protege a fotografia contra uma pessoa que conheça o CPF. Para uso futuro, mantenha fotos pessoais fora das pastas servidas e dos builds, com banco ou armazenamento privado protegido; não mova as fotos existentes sem autorização. A coleção pública `fotos` do snapshot continua destinada à galeria e deve ser revisada separadamente.
+
+Na consulta da carteira, um PNG pode vir do banco como bytes binários, texto Base64 ou Data URL; a conversão para Data URL ocorre em memória. O PNG é decodificado e validado, com limite de 2 MB, até 4096 pixels por dimensão e até 4 milhões de pixels. Valores nulos, texto vazio ou bytes vazios exibem a carteira sem foto; imagens inválidas ou acima dos limites geram erro explícito. Para compatibilidade, Data URLs JPEG e WEBP anteriormente aceitas permanecem disponíveis. A operação administrativa de atualização mantém sua validação anterior de assinatura e tamanho. A consulta não remove metadados das fotografias. O tipo e o formato realmente armazenados no banco ativo ainda precisam de verificação autorizada, sem alterar registros.
+
+Em futura hospedagem, o site precisará informar na meta `uca-carteira-api-base` a origem HTTPS exata da API, e `CARTEIRA_APP_ORIGIN` deverá corresponder à origem do site. A API escuta somente no loopback; configure um proxy HTTPS confiável na frente dela, que sobrescreva `X-Forwarded-For`, e mantenha banco, credenciais e backups protegidos. A configuração de desenvolvimento do Vite não é incluída no build público. **A consulta por CPF continua bloqueada em produção**; este procedimento não a libera.
+
+Os códigos têm validade de dez minutos e uso único; sessões têm duração máxima de oito horas. A API remove códigos, sessões e limites expirados ao iniciar e a cada quinze minutos. Em 15 minutos, os limites são: 5 solicitações de primeiro acesso por BRA e 20 por IP; 5 tentativas de login por BRA e 50 por IP; 20 validações de código por BRA; e, na consulta de teste local, 5 tentativas por CPF e 50 por IP. Os limites ficam no MySQL e não substituem proteção contra abuso distribuído no proxy. Mesmo com respostas uniformes, o envio de e-mail pode causar diferença de tempo perceptível na solicitação de primeiro acesso; os limites por BRA e por IP reduzem a exploração desse canal, e o proxy deve complementar essa proteção. Para que cookies `SameSite=Strict` funcionem, o site e a API devem ser same-site. Antes de qualquer publicação, revise o isolamento da API antiga e dos arquivos pessoais, privilégios mínimos do banco, proteção contra abuso de SMTP e implantação HTTPS.
+
+Os testes sem banco são `node --test BackEnd\test\carteira-preparacao.test.js BackEnd\test\carteira-local.test.js scripts\carteira-local-config.test.js`. Os testes `BackEnd\test\carteira-integracao.test.js` também usam SMTP simulado, mas criam e removem um esquema aleatório em MySQL local; exigem autorização específica para escritas e não devem apontar para um servidor remoto ou banco de produção.
 
 ## Datas das competições
 

@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
+  <meta name="uca-carteira-api-base" content="">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261206-abram-menu">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261208-carteira-titulo">
 </head>
 <body>
   <header class="site-header site-header--home site-header--frame-one">
@@ -32,9 +33,10 @@
           <div class="site-header__submenu-panel" id="results-submenu" hidden>
             <a class="site-header__submenu-link" href="#resultado-historico">Histórico</a>
             <a class="site-header__submenu-link" href="#resultado-complemento">Complemento</a>
+            <a class="site-header__submenu-link" href="#resultado-carteira">ABRAM – Carteira</a>
           </div>
         </div>
-        <a href="#quem-somos" class="site-header__link" title="ABRAM - Carteira">
+        <a href="#resultado-carteira" class="site-header__link" title="ABRAM - Carteira">
           <svg class="site-header__link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20m6-9a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7-6.5a3.5 3.5 0 0 1 0 6.8m1 3.7a3.5 3.5 0 0 1 2 3.2V20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span class="site-header__link-label">ABRAM - Carteira</span>
         </a>
@@ -166,7 +168,8 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261206-gallery-highlight"></script>
+    <script src="js/main.js?v=20261208-carteira-senha"></script>
+    <script src="js/carteira.js?v=20261208-carteira-cpf-validacao" defer></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261130-news-management-v3" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261128-gallery-photos"></script>
@@ -1471,7 +1474,7 @@
     </section>
   </main>
 
-  <main class="page-athlete-profile page__view page__view--hidden page" data-view="perfil" aria-hidden="true">
+  <main class="page-athlete-profile page__view page__view--hidden page athlete-profile__flip-scene" data-view="perfil" aria-hidden="true">
     <div class="athlete-profile__card" aria-label="Ranking de atletas">
       <form class="athlete-profile__form" role="search" aria-label="Pesquisa de atletas">
         <div class="athlete-profile__panel" data-panel="filters">
@@ -1544,6 +1547,109 @@
         <div class="athlete-profile__results-content" id="athlete-history-content" aria-busy="false"></div>
       </section>
     </div>
+  </main>
+  <button class="athlete-profile__view-shortcut" type="button" data-history-shortcut hidden>
+    <span>Histórico de</span>
+    <span>Atletas</span>
+  </button>
+  <button class="athlete-profile__view-shortcut" type="button" data-ranking-shortcut hidden>
+    <span>Voltar ao</span>
+    <span>Ranking</span>
+  </button>
+
+  <main class="abram-card-page page__view page__view--hidden page" data-view="abram-card" aria-hidden="true" inert>
+    <section class="abram-card" aria-labelledby="abram-card-title">
+      <header class="abram-card__header">
+        <h1 id="abram-card-title">ABRAM – Carteira</h1>
+        <p>Entre com o número BRA e a sua senha individual. No primeiro acesso, use os cinco últimos dígitos do CPF para receber um código no e-mail validado pela UCA.</p>
+      </header>
+
+      <div class="abram-card__access" id="abram-card-access">
+        <form class="abram-card__search" id="abram-login-form">
+          <h2>Acesso do associado</h2>
+          <label for="abram-login-bra">Número BRA</label>
+          <input id="abram-login-bra" name="bra" type="text" maxlength="100" placeholder="Ex.: BRA 0460" autocomplete="username" required>
+          <label for="abram-login-password">Senha individual</label>
+          <input id="abram-login-password" name="password" type="password" maxlength="1024" autocomplete="current-password" required>
+          <div class="abram-card__form-actions">
+            <button class="button--primary button" type="submit">Entrar</button>
+            <button class="button button--secondary" type="button" id="abram-first-link">Primeiro acesso</button>
+          </div>
+        </form>
+        <form class="abram-card__search" id="abram-first-form" hidden>
+          <h2>Primeiro acesso</h2>
+          <p>Informe o BRA e os cinco últimos dígitos do CPF. Enviaremos um código de uso único ao e-mail validado pela UCA.</p>
+          <label for="abram-first-bra">Número BRA</label>
+          <input id="abram-first-bra" name="bra" type="text" maxlength="100" placeholder="Ex.: BRA 0460" autocomplete="username" required>
+          <label for="abram-first-cpf">Cinco últimos dígitos do CPF</label>
+          <input id="abram-first-cpf" name="cpf" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" required>
+          <div class="abram-card__form-actions">
+            <button class="button--primary button" type="submit">Receber código</button>
+            <button class="button button--secondary" type="button" id="abram-first-back">Voltar</button>
+          </div>
+        </form>
+        <form class="abram-card__search" id="abram-code-form" hidden>
+          <h2>Código e senha individual</h2>
+          <p>Digite o código recebido por e-mail e crie a sua senha individual para ver a carteira.</p>
+          <label for="abram-code">Código de uso único</label>
+          <input id="abram-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+          <label for="abram-new-password">Nova senha (mínimo de 10 caracteres)</label>
+          <input id="abram-new-password" name="newPassword" type="password" minlength="10" maxlength="1024" autocomplete="new-password" required>
+          <label for="abram-confirm-password">Confirme a nova senha</label>
+          <input id="abram-confirm-password" name="confirmPassword" type="password" minlength="10" maxlength="1024" autocomplete="new-password" required>
+          <div class="abram-card__form-actions">
+            <button class="button--primary button" type="submit">Validar e acessar</button>
+            <button class="button button--secondary" type="button" id="abram-code-back">Voltar</button>
+          </div>
+        </form>
+      </div>
+      <p class="abram-card__search-status" id="abram-card-search-status" role="status" aria-live="polite"></p>
+
+      <div class="abram-card__result-actions" id="abram-result-actions" hidden>
+        <button class="button button--secondary" type="button" id="abram-back">Sair</button>
+        <div class="abram-card__zoom-controls" aria-label="Ampliação da carteira" role="group">
+          <button class="button button--secondary" type="button" id="abram-zoom-out" aria-label="Reduzir carteira" aria-controls="abram-front-view abram-back-view">Reduzir</button>
+          <button class="button button--secondary" type="button" id="abram-zoom-in" aria-label="Ampliar carteira" aria-controls="abram-front-view abram-back-view">Ampliar</button>
+          <span id="abram-zoom-status" role="status" aria-live="polite"></span>
+        </div>
+        <p class="abram-card__zoom-hint" id="abram-zoom-instructions">Ao ampliar, role para os lados ou use as setas do teclado para ver toda a imagem.</p>
+      </div>
+      <div class="abram-card__faces" id="abram-card-faces">
+        <figure class="abram-card__face">
+          <figcaption id="abram-card-result-title" tabindex="-1"><strong>Face 1</strong></figcaption>
+          <div class="abram-card__zoom-view" id="abram-front-view" tabindex="0" role="region" aria-label="Frente da carteira" aria-describedby="abram-zoom-instructions">
+            <div class="abram-card__zoom-content abram-card__art">
+              <img src="imagens/Carteira ABRAM.png" alt="Face 1 da arte original da carteira ABRAM, com campos de identificação do atleta e espaço para fotografia.">
+              <svg class="abram-card__overlay" viewBox="0 0 1536 1024" aria-hidden="true">
+                <text id="abram-card-name" x="85" y="431"></text>
+                <text id="abram-card-cpf" x="85" y="580"></text>
+                <text id="abram-card-birth" x="675" y="580"></text>
+                <text id="abram-card-state" x="85" y="727"></text>
+              </svg>
+              <img class="abram-card__photo" id="abram-card-photo" alt="" hidden>
+            </div>
+          </div>
+        </figure>
+        <figure class="abram-card__face">
+          <figcaption><strong>Face 2</strong></figcaption>
+          <div class="abram-card__zoom-view" id="abram-back-view" tabindex="0" role="region" aria-label="Verso da carteira" aria-describedby="abram-zoom-instructions">
+            <div class="abram-card__zoom-content">
+              <img src="imagens/Carteira ABRAM (1).png" alt="Face 2 da arte original da carteira ABRAM, com a identidade visual da associação e ilustração de atleta.">
+            </div>
+          </div>
+        </figure>
+      </div>
+      <section class="abram-card__details" id="abram-card-details" aria-labelledby="abram-card-details-title" hidden>
+        <h2 id="abram-card-details-title">Dados da carteira</h2>
+        <dl>
+          <div><dt>Nome</dt><dd id="abram-detail-name"></dd></div>
+          <div><dt>CPF</dt><dd id="abram-detail-cpf"></dd></div>
+          <div><dt>Data de nascimento</dt><dd id="abram-detail-birth"></dd></div>
+          <div><dt>Estado</dt><dd id="abram-detail-state"></dd></div>
+        </dl>
+        <p id="abram-photo-status"></p>
+      </section>
+    </section>
   </main>
 
   <footer class="site-footer">
