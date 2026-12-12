@@ -12,6 +12,7 @@ const { validateAssociado, createAssociado } = require('./associados-registratio
 const { validateVideo, validateVideoDetails } = require('./video-validation');
 const { parseImageDataUrl } = require('./image-storage');
 const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
+const { getAllowedOrigins } = require('./origin-policy');
 
 const server = jsonServer.create();
 const databasePath = process.env.DB_PATH
@@ -50,21 +51,11 @@ const videoUpload = multer({
   limits: { fileSize: maximumVideoSize + 1, files: 1, fields: 2, fieldSize: 4096, parts: 3 }
 }).single('file');
 
-function requiredOrigin(value, variableName) {
-  if (!value) throw new Error(`${variableName} deve ser configurada.`);
-  let parsed;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error(`${variableName} deve ser uma URL de origem válida.`);
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== value) {
-    throw new Error(`${variableName} deve conter apenas a origem (protocolo e domínio), sem caminho.`);
-  }
-  return parsed.origin;
-}
-
-const appOrigin = requiredOrigin(process.env.APP_ORIGIN || 'http://127.0.0.1:5173', 'APP_ORIGIN');
+const allowedOrigins = getAllowedOrigins(
+  process.env.APP_ORIGIN || 'http://127.0.0.1:5173',
+  process.env.APP_LOCAL_ADDITIONAL_ORIGIN,
+  process.env.NODE_ENV
+);
 const cookieSecure = process.env.AUTH_COOKIE_SECURE === 'true';
 
 if (process.env.NODE_ENV === 'production' && !cookieSecure) {
@@ -182,13 +173,13 @@ function isValidCsrfRequest(request, session) {
 }
 
 function isAdminOrigin(request) {
-  return request.headers.origin === appOrigin;
+  return allowedOrigins.has(request.headers.origin);
 }
 
 function setCorsHeaders(request, response) {
   response.setHeader('Vary', 'Origin');
-  if (request.headers.origin === appOrigin) {
-    response.setHeader('Access-Control-Allow-Origin', appOrigin);
+  if (isAdminOrigin(request)) {
+    response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
     response.setHeader('Access-Control-Allow-Credentials', 'true');
     response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
     response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-CSRF-Token');
