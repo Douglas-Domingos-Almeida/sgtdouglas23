@@ -536,7 +536,7 @@
     if (!canRotate) return;
     homeCarouselTimer = window.setTimeout(() => {
       setHomeCarouselIndex(homeCarouselIndex + 1);
-    }, 6500);
+    }, 5000);
   }
 
   function updateHomeCarousel() {
@@ -578,6 +578,7 @@
       }
     });
 
+    homeCarouselHovered = Boolean(homeGrid.querySelector('.uca-news-carousel__card[data-position="center"]')?.matches(':hover'));
     const activeItem = homeCarouselItems[homeCarouselIndex];
     if (activeItem) {
       homeCarouselActiveTitle.textContent = activeItem.title;
@@ -675,11 +676,19 @@
       if (card) setHomeCarouselIndex(Number(card.dataset.carouselIndex));
     });
 
-    homeCarousel.addEventListener('mouseenter', () => {
-      homeCarouselHovered = true;
-      syncHomeCarouselAutoplay();
+    homeGrid.addEventListener('pointerover', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const card = event.target.closest('.uca-news-carousel__card');
+      const hovered = card?.dataset.position === 'center';
+      if (homeCarouselHovered !== hovered) {
+        homeCarouselHovered = hovered;
+        syncHomeCarouselAutoplay();
+      }
     });
-    homeCarousel.addEventListener('mouseleave', () => {
+    homeGrid.addEventListener('pointerout', (event) => {
+      if (event.pointerType !== 'mouse' || !homeCarouselHovered) return;
+      const center = homeGrid.querySelector('.uca-news-carousel__card[data-position="center"]');
+      if (center?.contains(event.relatedTarget)) return;
       homeCarouselHovered = false;
       syncHomeCarouselAutoplay();
     });

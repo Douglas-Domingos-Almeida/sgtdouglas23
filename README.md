@@ -162,6 +162,10 @@ arquivos do projeto, mas não são exibidas na galeria. Na lista **Fotografias c
 membros autenticados podem editar os dados, substituir a imagem ou excluir um registro
 após confirmação. Na edição, deixe o campo de foto vazio para manter a imagem atual.
 Após editar ou excluir, a página é recarregada para atualizar a galeria. Faça backup do banco de dados.
+Os carrosséis de notícias e vídeos avançam a cada cinco segundos enquanto estão visíveis.
+O ponteiro sobre o conteúdo em destaque pausa a rotação; as laterais não a pausam.
+Os controles permitem interromper a rotação, que também respeita movimento reduzido e
+não interrompe um vídeo em reprodução.
 Os vídeos aceitam links HTTPS do YouTube ou de arquivos MP4, ou upload de MP4,
 WebM ou MOV de até 50 MB. Os metadados ficam no MySQL; os arquivos enviados são
 armazenados fora do repositório, por padrão em `%LOCALAPPDATA%\Projeto UCA\video-uploads`

@@ -168,10 +168,10 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261208-carteira-senha"></script>
+    <script src="js/main.js?v=20261212-carousel-autoplay-v2"></script>
     <script src="js/carteira.js?v=20261212-carteira-master-flip" defer></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
-    <script src="js/news.js?v=20261130-news-management-v3" defer></script>
+    <script src="js/news.js?v=20261212-carousel-autoplay" defer></script>
     <script type="module" src="js/admin-auth.js?v=20261128-gallery-photos"></script>
     <script type="module" src="js/competitions.js?v=20261206-competition-action-below"></script>
 
@@ -705,6 +705,10 @@
             <nav class="juntos-podemos-videos__navigation" aria-label="Navegação dos vídeos">
               <button class="juntos-podemos-videos__arrow" type="button" data-previous aria-label="Vídeo anterior">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+              </button>
+              <button class="juntos-podemos-videos__arrow" type="button" data-autoplay-toggle aria-label="Pausar rotação automática dos vídeos" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true" data-autoplay-pause><path d="M9 5v14M15 5v14"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" data-autoplay-play hidden><path d="m8 5 11 7-11 7z"/></svg>
               </button>
               <button class="juntos-podemos-videos__arrow" type="button" data-next aria-label="Próximo vídeo">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>

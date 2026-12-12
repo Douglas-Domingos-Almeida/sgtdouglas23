@@ -1199,6 +1199,9 @@ function initJuntosPodemosVideos() {
   const playButton = section.querySelector('[data-play]');
   const previousButton = section.querySelector('[data-previous]');
   const nextButton = section.querySelector('[data-next]');
+  const autoplayToggle = section.querySelector('[data-autoplay-toggle]');
+  const autoplayPauseIcon = section.querySelector('[data-autoplay-pause]');
+  const autoplayPlayIcon = section.querySelector('[data-autoplay-play]');
   const mediaStatus = section.querySelector('[data-media-status]');
   const announcement = section.querySelector('[data-announcement]');
   const registeredStatus = section.querySelector('[data-registered-video-status]');
@@ -1208,7 +1211,7 @@ function initJuntosPodemosVideos() {
   const requiredElements = [
     content, story, stage, stageWrap, mediaViewport, mediaPanel, mainPlayer, mainSource, externalMedia, externalPoster, externalFallback,
     externalLink, title, description, category, credit, details, current, total, previousPoster, nextPoster,
-    previousLabel, nextLabel, playButton, previousButton, nextButton,
+    previousLabel, nextLabel, playButton, previousButton, nextButton, autoplayToggle, autoplayPauseIcon, autoplayPlayIcon,
     mediaStatus, announcement, registeredStatus, emptyState
   ];
   if (requiredElements.some((element) => !element)) {
@@ -1237,7 +1240,30 @@ function initJuntosPodemosVideos() {
   let pointerPosition = { x: 0, y: 0 };
   let touchStart = null;
   let transition = null;
+  let autoplayTimer = null;
+  let autoplayEnabled = !reducedMotion.matches;
+  let autoplayHovered = false;
+  let autoplayFocused = false;
+  let autoplayVisible = !('IntersectionObserver' in window);
   const pendingNavigation = [];
+
+  function syncAutoplay(delay = 5000) {
+    window.clearTimeout(autoplayTimer);
+    autoplayTimer = null;
+    autoplayToggle.setAttribute('aria-pressed', String(autoplayEnabled));
+    autoplayToggle.setAttribute('aria-label', autoplayEnabled
+      ? 'Pausar rotação automática dos vídeos'
+      : 'Iniciar rotação automática dos vídeos');
+    autoplayPauseIcon.hidden = !autoplayEnabled;
+    autoplayPlayIcon.hidden = autoplayEnabled;
+    autoplayToggle.disabled = videos.length < 2;
+    if (!autoplayEnabled || videos.length < 2 || !autoplayVisible || document.hidden
+      || autoplayHovered || autoplayFocused || !mainPlayer.paused || transition) return;
+    autoplayTimer = window.setTimeout(() => {
+      autoplayTimer = null;
+      showSlide(1, false);
+    }, delay);
+  }
 
   const formatDuration = (seconds) => {
     const minutes = Math.floor(seconds / 60);
@@ -1387,15 +1413,19 @@ function initJuntosPodemosVideos() {
 
   function showSlide(direction, announceChange = true) {
     if (videos.length < 2) return;
+    window.clearTimeout(autoplayTimer);
+    autoplayTimer = null;
     if (transition) {
       pendingNavigation.push({ direction, announceChange });
       return;
     }
     if (reducedMotion.matches || document.hidden) {
       updateSlide(activeIndex + direction, announceChange);
+      syncAutoplay();
       return;
     }
 
+    const transitionStartedAt = performance.now();
     const previousTop = stageWrap.getBoundingClientRect().top + window.scrollY;
     const snapshot = captureMedia();
     const snapshotViewport = mediaViewport.cloneNode(false);
@@ -1479,8 +1509,10 @@ function initJuntosPodemosVideos() {
       stage.classList.remove('is-transitioning');
       mediaPanel.inert = false;
       transition = null;
+      autoplayHovered = autoplayHovered && mediaViewport.matches(':hover');
       const next = pendingNavigation.shift();
       if (next) showSlide(next.direction, next.announceChange);
+      else syncAutoplay(Math.max(0, 5000 - (performance.now() - transitionStartedAt)));
     };
     incoming.onfinish = finish;
     incoming.oncancel = finish;
@@ -1536,6 +1568,29 @@ function initJuntosPodemosVideos() {
   updateSlide(0, false);
   previousButton.addEventListener('click', () => showSlide(-1));
   nextButton.addEventListener('click', () => showSlide(1));
+  autoplayToggle.addEventListener('click', () => {
+    autoplayEnabled = !autoplayEnabled;
+    syncAutoplay();
+  });
+  mediaViewport.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    autoplayHovered = true;
+    syncAutoplay();
+  });
+  mediaViewport.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    autoplayHovered = false;
+    syncAutoplay();
+  });
+  section.addEventListener('focusin', (event) => {
+    autoplayFocused = event.target !== autoplayToggle && event.target.matches(':focus-visible');
+    syncAutoplay();
+  });
+  section.addEventListener('focusout', (event) => {
+    if (section.contains(event.relatedTarget)) return;
+    autoplayFocused = false;
+    syncAutoplay();
+  });
 
   mainPlayer.addEventListener('loadeddata', () => setStatus(mediaStatus, ''));
   playButton.addEventListener('click', () => {
@@ -1543,10 +1598,12 @@ function initJuntosPodemosVideos() {
       if (mainPlayer.paused) section.classList.remove('is-video-playing');
       console.error('Não foi possível reproduzir o vídeo.', error);
       setStatus(mediaStatus, 'Não foi possível reproduzir este vídeo. Tente novamente.');
+      syncAutoplay();
     });
   });
   mainPlayer.addEventListener('play', () => {
     section.classList.add('is-video-playing');
+    syncAutoplay();
   });
   mainPlayer.addEventListener('playing', () => {
     if (document.activeElement === playButton) mainPlayer.focus({ preventScroll: true });
@@ -1555,15 +1612,18 @@ function initJuntosPodemosVideos() {
   mainPlayer.addEventListener('pause', () => {
     if (mainPlayer.paused) section.classList.remove('is-video-playing');
     if (!mainPlayer.hidden) playButton.hidden = false;
+    syncAutoplay();
   });
   mainPlayer.addEventListener('ended', () => {
     section.classList.remove('is-video-playing');
+    syncAutoplay();
   });
   mainPlayer.addEventListener('error', () => {
     section.classList.remove('is-video-playing');
     if (!mainPlayer.hidden) {
       setStatus(mediaStatus, 'Não foi possível carregar este vídeo. Tente outro conteúdo ou recarregue a página.');
     }
+    syncAutoplay();
   });
   externalPoster.addEventListener('error', () => {
     if (!externalMedia.hidden) {
@@ -1641,10 +1701,20 @@ function initJuntosPodemosVideos() {
   addSwipeNavigation(story);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && transition) transition.finish();
+    syncAutoplay();
   });
   reducedMotion.addEventListener('change', (event) => {
     if (event.matches && transition) transition.finish();
+    if (event.matches) autoplayEnabled = false;
+    syncAutoplay();
   });
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver((entries) => {
+      autoplayVisible = entries.some((entry) => entry.isIntersecting);
+      syncAutoplay();
+    }, { threshold: 0.25 });
+    observer.observe(section);
+  } else syncAutoplay();
 
   let galleryRequest = 0;
   async function loadRegisteredVideos() {
@@ -1670,6 +1740,7 @@ function initJuntosPodemosVideos() {
         updateSlide(activeIndex, false);
       }
       else updateLayers();
+      syncAutoplay();
       setStatus(registeredStatus, '');
     } catch (error) {
       if (request !== galleryRequest) return;
