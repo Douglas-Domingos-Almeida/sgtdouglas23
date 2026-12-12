@@ -3073,7 +3073,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelector('.site-header--home')?.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#"]');
     if (!link) return;
-    if (/^#(?:resultado-(?:ranking|historico|complemento)|cadastro(?:-.+)?)$/.test(link.getAttribute('href'))) {
+    if (/^#(?:resultado-(?:ranking|historico|complemento|carteira)|cadastro(?:-.+)?)$/.test(link.getAttribute('href'))) {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
   });
@@ -3138,7 +3138,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const hash = window.location.hash;
     document.querySelectorAll('.site-header__navigation .site-header__link').forEach((link) => {
       const href = link.getAttribute('href');
-      const selected = href === hash || (href === '#resultado-ranking' && /^#resultado-(ranking|historico|complemento)$/.test(hash));
+      const selected = href === hash || (href === '#resultado-ranking' && /^#resultado-(ranking|historico|complemento|carteira)$/.test(hash));
       link.classList.toggle('site-header__link--active', selected);
       if (href === hash) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
@@ -3738,6 +3738,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (homeSectionHashes.includes(hash)) {
       showView('home');
+      return;
+    }
+
+    if (hash === 'resultado-carteira') {
+      showView('abram-card');
       return;
     }
 

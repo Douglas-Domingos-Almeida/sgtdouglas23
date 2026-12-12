@@ -12,7 +12,8 @@ test('exports only public collections and allowed record fields', () => {
     competicoes: [{ id: '2', image: 'data:image/png;base64,abc', secret: 'private' }],
     noticias: [{ id: '3', status: 'published', content: 'Notícia', internalNote: 'private' }],
     videos: [{ id: '4', title: 'Vídeo', url: 'https://example.com/video.mp4', secret: 'private' }],
-    fotos: [{ id: '5', entity: 'UCA Master', event: 'Corrida', distance: '3.000 m', competition: 'Troféu Brasil', date: '2026', image: 'data:image/png;base64,abc', secret: 'private' }]
+    fotos: [{ id: '5', entity: 'UCA Master', event: 'Corrida', distance: '3.000 m', competition: 'Troféu Brasil', date: '2026', image: 'data:image/png;base64,abc', secret: 'private' }],
+    Associados: [{ CPF: 'synthetic-private-cpf', foto: 'synthetic-private-photo' }]
   });
   assert.deepEqual(Object.keys(result), ['depoimentos', 'competicoes', 'noticias', 'videos', 'fotos']);
   assert.deepEqual(result.depoimentos, [{ id: '1', quote: 'Depoimento' }]);
@@ -20,6 +21,7 @@ test('exports only public collections and allowed record fields', () => {
   assert.deepEqual(result.noticias, [{ id: '3', content: 'Notícia', status: 'published' }]);
   assert.deepEqual(result.videos, [{ id: '4', title: 'Vídeo', url: 'https://example.com/video.mp4' }]);
   assert.deepEqual(result.fotos, [{ id: '5', entity: 'UCA Master', event: 'Corrida', distance: '3.000 m', competition: 'Troféu Brasil', date: '2026', image: 'data:image/png;base64,abc' }]);
+  assert.doesNotMatch(JSON.stringify(result), /synthetic-private-(cpf|photo)/);
 });
 
 test('does not export drafts, future schedules or invalid scheduled dates', () => {

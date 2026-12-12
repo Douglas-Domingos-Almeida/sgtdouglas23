@@ -1,11 +1,13 @@
 import { fork, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { getDevOrigin } from './dev-origin.js';
+import { getDevOrigin, getCarteiraDevEnvironment } from './dev-origin.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const backendRoot = path.join(root, 'BackEnd');
-const frontendArguments = process.argv.slice(2);
+const argumentsList = process.argv.slice(2);
+const carteiraEnvironment = getCarteiraDevEnvironment(argumentsList);
+const frontendArguments = argumentsList.filter((argument) => argument !== '--carteira');
 const environment = {
   ...process.env,
   APP_ORIGIN: getDevOrigin(frontendArguments),
@@ -13,6 +15,7 @@ const environment = {
   PORT: '3000'
 };
 let frontend;
+let carteira;
 let stopping = false;
 
 const backend = fork(path.join(backendRoot, 'server.js'), [], {
@@ -26,6 +29,7 @@ function stop(code) {
   stopping = true;
   clearTimeout(startupTimeout);
   frontend?.kill();
+  carteira?.kill();
   backend.kill();
   process.exitCode = code;
 }
@@ -49,6 +53,32 @@ backend.once('exit', (code) => {
 backend.once('message', (message) => {
   if (message !== 'ready' || stopping) return;
   clearTimeout(startupTimeout);
+  if (carteiraEnvironment) {
+    carteira = fork(path.join(backendRoot, 'carteira-server.js'), [], {
+      cwd: backendRoot,
+      env: carteiraEnvironment,
+      stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+    });
+    const timeout = setTimeout(() => {
+      reportFailure('a carteira', new Error('A API da carteira nao respondeu em 10 segundos.'));
+    }, 10_000);
+    carteira.once('error', (error) => reportFailure('a carteira', error));
+    carteira.once('exit', (code) => {
+      clearTimeout(timeout);
+      if (!stopping) {
+        console.error('A API da carteira foi encerrada. Verifique a configuracao e as tabelas auxiliares.');
+        stop(code || 1);
+      }
+    });
+    carteira.once('message', (message) => {
+      if (message !== 'ready' || stopping) return;
+      clearTimeout(timeout);
+      startFrontend();
+    });
+  } else startFrontend();
+});
+
+function startFrontend() {
   if (!frontendArguments.some((argument) => argument === '--host' || argument.startsWith('--host='))) {
     frontendArguments.unshift('--host', '127.0.0.1');
   }
@@ -58,10 +88,16 @@ backend.once('message', (message) => {
   frontend = spawn(process.execPath, [
     path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
     ...frontendArguments
-  ], { cwd: root, stdio: 'inherit' });
+  ], {
+    cwd: root,
+    stdio: 'inherit',
+    env: carteiraEnvironment
+      ? { ...environment, UCA_CARTEIRA_LOCAL_API: 'true', UCA_CARTEIRA_LOCAL_CPF_ONLY: 'true' }
+      : process.env
+  });
   frontend.once('error', (error) => reportFailure('o site', error));
   frontend.once('exit', (code) => stop(code ?? 1));
-});
+}
 
 process.once('SIGINT', () => stop(0));
 process.once('SIGTERM', () => stop(0));

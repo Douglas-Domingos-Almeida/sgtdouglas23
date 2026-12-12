@@ -10,6 +10,22 @@
       "isBackground": true,
       "problemMatcher": [],
       "inAgents": true
+    },
+    {
+      "label": "Iniciar site e carteira",
+      "type": "shell",
+      "command": "$env:CARTEIRA_DATABASE = 'ABRAM_SC'; npm run dev:carteira -- --port 5181",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
     }
   ]
 }

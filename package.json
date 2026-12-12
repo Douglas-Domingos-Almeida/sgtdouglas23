@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.js",
+    "dev:carteira": "node scripts/dev.js --carteira",
     "admin:setup": "node BackEnd/scripts/setup-admin.js",
     "mysql:setup": "node BackEnd/scripts/setup-mysql.js",
     "build": "vite build",

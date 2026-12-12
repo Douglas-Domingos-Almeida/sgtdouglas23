@@ -218,6 +218,18 @@ Na API administrativa existente, as sessões são mantidas em memória e expiram
 
 ### Backend isolado da Carteira ABRAM
 
+A seção **ABRAM – Carteira** apresenta o título **Carteira Digital** e a identidade
+azul, verde e amarela da ABRAM. No desktop, a largura acompanha a janela com margens
+responsivas, sem teto de 1440 px; o painel de consulta fica acima das artes
+originais da frente e do verso.
+Os controles mantêm a ampliação existente, com rolagem lateral somente quando a
+imagem ampliada excede a área disponível. Ao carregar a carteira, o painel e a
+frente preenchida giram juntos; o verso permanece parado. O giro respeita a
+preferência por movimento reduzido. Até 680 px as duas faces são empilhadas. A apresentação usa
+HTML/CSS, sem alterar os fluxos de consulta, autenticação ou ampliação.
+No desktop, o cabeçalho e o rodapé usam a imagem `imagens/Carteira Digital ABRAM Master.png`
+como referência visual; em telas menores, são adaptados com texto HTML.
+
 O backend da carteira é separado da API existente. A interface da carteira permanece desativada enquanto a meta `uca-carteira-api-base` de `index.html` estiver vazia. O esquema proposto em `BackEnd\carteira-schema.sql` **não é aplicado automaticamente**. Não o execute no banco ativo sem autorização, backup e validação prévios. Sua chave estrangeira exige a tabela existente `Associados` com `linha_planilha` como chave compatível. Se já houver tabelas da carteira de uma versão anterior, o arquivo de criação não constitui uma migração: a versão atual removeu as colunas `must_change_password` e `temporary_password_expires_at` de `carteira_accounts`, e será necessário planejar uma migração específica que preserve os dados existentes.
 
 #### Fluxo de acesso do associado
@@ -244,7 +256,31 @@ Para um ambiente autorizado e isolado, configure as credenciais MySQL existentes
 
 Após aprovação da estrutura e do banco, `node BackEnd\scripts\carteira-bootstrap-admin.js` cria interativamente a primeira conta administrativa, com senha não exibida e e-mail pendente. Esse comando altera o banco configurado e não deve ser executado antes da autorização. O e-mail precisa ter sido validado previamente pela UCA; sua confirmação posterior exige a senha administrativa e o código enviado ao endereço. A API inicia com `node BackEnd\carteira-server.js` e escuta apenas em `127.0.0.1`; HTTPS e proxy reverso devem ser configurados externamente. Não compartilhe nem versione senhas, códigos, tokens ou o segredo.
 
-A interface de testes locais pode consultar `POST /consulta/cpf` apenas pelo CPF, quando a opção `CARTEIRA_ALLOW_CPF_ONLY` estiver habilitada. **CPF não autentica identidade:** qualquer pessoa que conheça um CPF pode obter os dados e a fotografia associados; esse endpoint é recusado em produção e não é usado pela interface do site. Os zeros à esquerda são preservados e o campo Nº Registro permanece vazio até confirmação de sua origem.
+A interface de testes locais pode consultar `POST /consulta/cpf` apenas pelo CPF, quando a opção `CARTEIRA_ALLOW_CPF_ONLY` estiver habilitada na API e `UCA_CARTEIRA_LOCAL_CPF_ONLY=true` no Vite. **CPF não autentica identidade:** qualquer pessoa que conheça um CPF pode obter os dados e a fotografia associados; esse endpoint é recusado em produção e a opção da interface não é incluída nos builds. Use apenas dados sintéticos ou um ambiente local autorizado. O campo Nº Registro exibe o BRA armazenado em `Associados.BRA`, preservando zeros à esquerda, tanto na arte quanto nos dados textuais. As respostas de `POST /consulta/cpf` e `GET /carteira` incluem `bra`; se o registro não estiver informado, a carteira mostra "Não informado", sem usar CPF ou `linha_planilha` como substitutos.
+
+#### Consulta local com o MySQL real
+
+Após autorização, backup e preparação das seis tabelas de `BackEnd\carteira-schema.sql`,
+use o banco real de associados com o comando abaixo. O comando não cria tabelas:
+
+```powershell
+$env:CARTEIRA_DATABASE = 'ABRAM_SC'
+npm run dev:carteira
+```
+
+Esse modo inicia a API de cadastro, a API da carteira na porta 3001 e o Vite,
+aguardando as APIs antes de abrir o frontend. Use o endereço exibido pelo Vite;
+para outra porta, use `npm run dev:carteira -- --port 5181`. Encerre uma execução
+anterior do desenvolvimento antes de iniciar outra. `npm run dev` continua sem carteira.
+Ao abrir a pasta do projeto no VS Code, a tarefa "Iniciar site e carteira" executa
+esse modo automaticamente na porta 5181, após o editor receber permissão para
+executar tarefas automáticas. O MySQL e os pré-requisitos acima devem estar disponíveis;
+encerre servidores anteriores nas portas 3000, 3001 e 5181 antes de abrir o projeto.
+Não use a API sintética para buscar associados reais. O modo recusa produção,
+origens públicas e host exposto. As opções locais não são incluídas nos builds.
+Sem `CARTEIRA_SECRET`, um segredo temporário é gerado em memória, invalidando
+sessões anteriores após reiniciar. A API grava limites de tentativas e limpa
+registros temporários expirados; não altera os registros da tabela `Associados`.
 
 O acesso administrativo continua usando `POST /auth/code` e `POST /auth/verify` com senha e código por e-mail; a autenticação legada do site não foi alterada. `GET /auth/session` e `POST /auth/logout` gerenciam a sessão. As operações administrativas de e-mail, CPF e foto continuam protegidas por sessão, origem e token CSRF. A auditoria registra IDs internos e tipo de alteração, sem CPF, e-mail, foto ou credenciais.
 
@@ -256,10 +292,11 @@ node BackEnd\scripts\carteira-sintetica.js
 
 # Terminal 2: frontend em http://127.0.0.1:5173
 $env:UCA_CARTEIRA_LOCAL_API = 'true'
+$env:UCA_CARTEIRA_LOCAL_CPF_ONLY = 'true'
 .\node_modules\.bin\vite.cmd --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-No modo sintético, o código do primeiro acesso é exibido no terminal da API em vez de ser enviado por e-mail. Use **BRA `BRA 0001`** com os dígitos **`00191`** para percorrer o primeiro acesso completo (código no terminal e criação de senha), ou **BRA `BRA 0002`** com a senha **`senha-sintetica-demo`** para o acesso recorrente com fotografia sintética. O frontend e a API devem usar a mesma origem de site: caso a porta do frontend seja alterada, defina `CARTEIRA_APP_ORIGIN` no terminal da API sintética com a nova origem exata antes de iniciá-la. A variável `UCA_CARTEIRA_LOCAL_API` configura a URL da API apenas no servidor de desenvolvimento; não modifica os builds. Sem ela, a meta `uca-carteira-api-base` continua vazia.
+No modo de consulta por CPF, use **`000.000.001-91`** para a carteira sintética sem foto ou **`000.000.005-15`** para a carteira com foto. Sem `UCA_CARTEIRA_LOCAL_CPF_ONLY=true`, a interface mantém o acesso por BRA e senha; use **BRA `BRA 0001`** e os dígitos **`00191`** para o primeiro acesso, cujo código aparece no terminal, ou **BRA `BRA 0002`** e a senha **`senha-sintetica-demo`** para o acesso recorrente. O frontend e a API devem usar a mesma origem de site: caso a porta do frontend seja alterada, defina `CARTEIRA_APP_ORIGIN` no terminal da API sintética com a nova origem exata antes de iniciá-la. As variáveis locais configuram apenas o servidor de desenvolvimento; não modificam os builds. Sem `UCA_CARTEIRA_LOCAL_API`, a meta `uca-carteira-api-base` continua vazia.
 
 Não use `npm run dev` para esse teste isolado: esse comando também inicia a API existente, que utiliza MySQL. A API real da carteira ainda exige banco explicitamente configurado, tabelas auxiliares e um segredo; sua inicialização remove registros temporários expirados. Não a aponte para o banco ativo sem autorização.
 

@@ -3,11 +3,13 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!page) return;
 
   const forms = {
+    cpf: document.getElementById('abram-cpf-form'),
     login: document.getElementById('abram-login-form'),
     first: document.getElementById('abram-first-form'),
     code: document.getElementById('abram-code-form')
   };
   const inputs = {
+    cpf: document.getElementById('abram-cpf'),
     loginBra: document.getElementById('abram-login-bra'),
     loginPassword: document.getElementById('abram-login-password'),
     firstBra: document.getElementById('abram-first-bra'),
@@ -17,8 +19,11 @@ document.addEventListener('DOMContentLoaded', () => {
     confirmPassword: document.getElementById('abram-confirm-password')
   };
   const status = document.getElementById('abram-card-search-status');
+  const resultStatus = document.getElementById('abram-card-result-status');
   const access = document.getElementById('abram-card-access');
   const actions = document.getElementById('abram-result-actions');
+  const consultationFlipper = document.getElementById('abram-consultation-flipper');
+  const frontArt = document.getElementById('abram-front-art');
   const faces = document.getElementById('abram-card-faces');
   const details = document.getElementById('abram-card-details');
   const photo = document.getElementById('abram-card-photo');
@@ -30,12 +35,19 @@ document.addEventListener('DOMContentLoaded', () => {
     nome: [document.getElementById('abram-card-name'), document.getElementById('abram-detail-name'), 1130],
     cpf: [document.getElementById('abram-card-cpf'), document.getElementById('abram-detail-cpf'), 520],
     nascimento: [document.getElementById('abram-card-birth'), document.getElementById('abram-detail-birth'), 420],
-    uf: [document.getElementById('abram-card-state'), document.getElementById('abram-detail-state'), 520]
+    uf: [document.getElementById('abram-card-state'), document.getElementById('abram-detail-state'), 520],
+    bra: [document.getElementById('abram-card-bra'), document.getElementById('abram-detail-bra'), 520]
   };
   let pending = null;
   let generation = 0;
   let zoom = 100;
   let csrfToken = '';
+  const localCpfOnly = document.querySelector('meta[name="uca-carteira-local-cpf-only"]')?.content === 'true'
+    && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    && apiBase() === 'http://127.0.0.1:3001';
+
+  document.getElementById('abram-auth-description').hidden = localCpfOnly;
+  document.getElementById('abram-cpf-description').hidden = !localCpfOnly;
 
   function apiBase() {
     const value = document.querySelector('meta[name="uca-carteira-api-base"]')?.content.trim();
@@ -52,8 +64,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setStatus(message, error = false) {
-    status.textContent = message;
-    status.classList.toggle('abram-card__search-status--error', error);
+    const activeStatus = actions.inert ? status : resultStatus;
+    const inactiveStatus = actions.inert ? resultStatus : status;
+    inactiveStatus.textContent = '';
+    activeStatus.textContent = message;
+    activeStatus.classList.toggle('abram-card__search-status--error', error);
   }
 
   function setBusy(busy) {
@@ -64,13 +79,22 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showStage(stage) {
-    access.hidden = stage === 'result';
-    forms.login.hidden = stage !== 'login';
-    forms.first.hidden = stage !== 'first';
-    forms.code.hidden = stage !== 'code';
-    actions.hidden = stage !== 'result';
-    details.hidden = stage !== 'result';
-    faces.classList.toggle('abram-card__faces--result', stage === 'result');
+    const result = stage === 'result';
+    const transitioning = stage === 'transition';
+    if (!result && !transitioning) {
+      forms.cpf.hidden = stage !== 'login' || !localCpfOnly;
+      forms.login.hidden = stage !== 'login' || localCpfOnly;
+      forms.first.hidden = stage !== 'first';
+      forms.code.hidden = stage !== 'code';
+    }
+    for (const [element, active] of [[access, !result && !transitioning], [actions, result]]) {
+      element.inert = !active;
+      element.setAttribute('aria-hidden', String(!active));
+    }
+    consultationFlipper.classList.toggle('is-flipped', result || transitioning);
+    frontArt.classList.toggle('is-flipped', result || transitioning);
+    details.hidden = !result;
+    faces.classList.toggle('abram-card__faces--result', result);
   }
 
   function setZoom(value) {
@@ -142,6 +166,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function errorMessage(error, action) {
     if (error.status === 429) return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
+    if (localCpfOnly && action === 'cpf' && error.name === 'TypeError') {
+      return 'Não foi possível conectar à API local da carteira na porta 3001. Inicie npm run dev:carteira com o banco configurado e use o endereço exibido no terminal.';
+    }
+    if (action === 'cpf' && error.status === 400) return 'Informe um CPF válido, com 11 dígitos.';
+    if (action === 'cpf' && error.status === 404) return 'CPF não encontrado. Procure a administração da UCA.';
+    if (action === 'cpf' && error.status === 409) return 'Não foi possível identificar um cadastro único. Procure a administração da UCA.';
     if (action === 'login' && error.status === 401) {
       return 'BRA ou senha inválidos. Se ainda não criou sua senha, use a opção "Primeiro acesso".';
     }
@@ -176,11 +206,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function setCard(data) {
+  async function setCard(data) {
     if (!data || typeof data.nome !== 'string'
       || (data.cpf !== null && (typeof data.cpf !== 'string' || !/^\d{11}$/.test(data.cpf)))
       || (data.nascimento !== null && typeof data.nascimento !== 'string')
       || (data.uf !== null && typeof data.uf !== 'string')
+      || (data.bra !== undefined && data.bra !== null && typeof data.bra !== 'string')
       || (data.foto !== null && (typeof data.foto !== 'string' || data.foto.length > 2800000
         || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.foto)))) {
       throw new Error('invalid response');
@@ -189,7 +220,8 @@ document.addEventListener('DOMContentLoaded', () => {
       nome: data.nome || 'Não informado',
       cpf: data.cpf ? data.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : 'Não informado',
       nascimento: data.nascimento || 'Não informado',
-      uf: data.uf || 'Não informado'
+      uf: data.uf === 'SC' ? 'Santa Catarina' : data.uf || 'Não informado',
+      bra: data.bra || 'Não informado'
     };
     for (const [key, [visual, detail, maximum]] of Object.entries(fields)) {
       visual.removeAttribute('textLength');
@@ -209,9 +241,16 @@ document.addEventListener('DOMContentLoaded', () => {
       photo.removeAttribute('src');
       photoStatus.textContent = 'Fotografia não cadastrada. Procure a administração da UCA.';
     }
+    const current = generation;
+    document.getElementById('abram-card-result-title').focus();
+    showStage('transition');
+    const animations = [consultationFlipper, frontArt].flatMap((element) =>
+      element.getAnimations().filter((animation) => animation.transitionProperty === 'transform')
+    );
+    await Promise.allSettled(animations.map((animation) => animation.finished));
+    if (current !== generation) return;
     showStage('result');
     setStatus(data.foto ? 'Carteira carregada.' : 'Carteira carregada. Fotografia não cadastrada.');
-    document.getElementById('abram-card-result-title').focus();
   }
 
   async function loadCard() {
@@ -219,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
     forms.login.reset();
     forms.first.reset();
     forms.code.reset();
-    setCard(card);
+    await setCard(card);
   }
 
   async function restore() {
@@ -244,6 +283,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (current === generation) setBusy(false);
     }
   }
+
+  forms.cpf.addEventListener('submit', (event) => {
+    event.preventDefault();
+    run('cpf', async () => {
+      setStatus('Consultando carteira...');
+      const card = await request('/consulta/cpf', { body: { cpf: inputs.cpf.value.trim() } });
+      forms.cpf.reset();
+      await setCard(card);
+    });
+  });
 
   inputs.firstCpf.addEventListener('input', () => {
     inputs.firstCpf.value = inputs.firstCpf.value.replace(/\D/g, '').slice(0, 5);
@@ -320,6 +369,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('abram-back').addEventListener('click', () => {
+    if (localCpfOnly) {
+      reset();
+      setStatus('Consulta encerrada.');
+      inputs.cpf.focus();
+      return;
+    }
     run('logout', async () => {
       try {
         await request('/auth/logout', { body: {} });
@@ -354,7 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setStatus('O acesso ainda não está disponível. O serviço da carteira precisa ser configurado.');
       return;
     }
-    if (window.location.hash === '#resultado-carteira') restore();
+    if (!localCpfOnly && window.location.hash === '#resultado-carteira') restore();
   });
 
   window.addEventListener('pagehide', reset);
@@ -364,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setBusy(false);
   if (!apiBase()) {
     setStatus('O acesso ainda não está disponível. O serviço da carteira precisa ser configurado.');
-  } else if (window.location.hash === '#resultado-carteira') {
+  } else if (!localCpfOnly && window.location.hash === '#resultado-carteira') {
     restore();
   }
 });

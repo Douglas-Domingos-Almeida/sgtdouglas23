@@ -13,8 +13,15 @@ const scripts = ['text-utils.js', 'video-slider-data.js', 'main.js', 'carteira.j
 export default defineConfig(({ command, mode }) => {
   const snapshot = mode === 'public-snapshot';
   const localCarteira = process.env.UCA_CARTEIRA_LOCAL_API;
+  const localCpfOnly = process.env.UCA_CARTEIRA_LOCAL_CPF_ONLY;
   if (command === 'serve' && localCarteira !== undefined && !['true', 'false'].includes(localCarteira)) {
     throw new Error('UCA_CARTEIRA_LOCAL_API deve ser true ou false.');
+  }
+  if (command === 'serve' && localCpfOnly !== undefined && !['true', 'false'].includes(localCpfOnly)) {
+    throw new Error('UCA_CARTEIRA_LOCAL_CPF_ONLY deve ser true ou false.');
+  }
+  if (command === 'serve' && localCpfOnly === 'true' && localCarteira !== 'true') {
+    throw new Error('UCA_CARTEIRA_LOCAL_CPF_ONLY exige UCA_CARTEIRA_LOCAL_API=true.');
   }
   return {
     server: {
@@ -37,7 +44,8 @@ export default defineConfig(({ command, mode }) => {
         }
         return html.replace(
           '<meta name="uca-carteira-api-base" content="">',
-          '<meta name="uca-carteira-api-base" content="http://127.0.0.1:3001">'
+          `<meta name="uca-carteira-api-base" content="http://127.0.0.1:3001">${localCpfOnly === 'true'
+            ? '\n  <meta name="uca-carteira-local-cpf-only" content="true">' : ''}`
         );
       }
     }, {

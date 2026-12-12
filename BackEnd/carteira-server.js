@@ -95,9 +95,13 @@ async function main({ environment = process.env, poolFactory = createCarteiraPoo
 }
 
 if (require.main === module) {
-  main().catch((error) => {
+  main().then(() => {
+    if (process.send) process.send('ready');
+  }).catch((error) => {
     if (error.code === 'CARTEIRA_SMTP_CONFIG') {
       console.error('Configuração SMTP da Carteira ABRAM inválida ou incompleta.');
+    } else if (error.code === 'ER_NO_SUCH_TABLE') {
+      console.error('Faltam tabelas da carteira. Prepare carteira-schema.sql no banco autorizado antes de iniciar.');
     } else {
       console.error('Não foi possível iniciar a API da carteira. Verifique a configuração e a estrutura do banco.');
     }

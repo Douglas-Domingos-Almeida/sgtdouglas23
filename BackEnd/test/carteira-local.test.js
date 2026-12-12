@@ -19,7 +19,7 @@ corrupted[29] ^= 1;
 const oversized = Buffer.alloc(2 * 1024 * 1024 + 1);
 bytes.copy(oversized);
 const records = [
-  { CPF: '000.000.001-91', Nome: 'Pessoa Sintética', 'D. NASC': '01/01/2000', UF: 'SC', foto: image },
+  { BRA: 'BRA 0007', CPF: '000.000.001-91', Nome: 'Pessoa Sintética', 'D. NASC': '01/01/2000', UF: 'SC', foto: image },
   { CPF: '00000000272', Nome: 'Sem Foto', 'D. NASC': null, UF: null, foto: null },
   { CPF: '00000000353', Nome: 'Foto Inválida', 'D. NASC': null, UF: 'SC', foto: 'invalid' },
   { CPF: '00000000515', Nome: 'Imagem Binária', 'D. NASC': null, UF: 'SC', foto: bytes },
@@ -75,6 +75,7 @@ test('consulta CPF válido usando consulta parametrizada e não armazena em cach
   const result = await post('/consulta/cpf', { cpf: '000.000.001-91' });
   assert.equal(result.status, 200);
   assert.equal(result.body.cpf, '00000000191');
+  assert.equal(result.body.bra, 'BRA 0007');
   assert.equal(result.body.foto, image);
   assert.equal(result.headers.get('cache-control'), 'no-store');
   assert.deepEqual(statements.at(-1).params, ['00000000191']);
@@ -166,6 +167,7 @@ test('fotografia ausente é informada e fotografia incompatível falha explicita
     const empty = await post('/consulta/cpf', { cpf });
     assert.equal(empty.status, 200);
     assert.equal(empty.body.foto, null);
+    assert.equal(empty.body.bra, null);
   }
   const invalid = await post('/consulta/cpf', { cpf: '00000000353' });
   assert.equal(invalid.status, 503);
@@ -375,6 +377,7 @@ test('primeiro acesso usa BRA, cinco dígitos do CPF, código por e-mail e senha
     assert.equal(card.response.status, 200);
     assert.equal(card.body.nome, 'Primeiro Acesso');
     assert.equal(card.body.cpf, '00000000191');
+    assert.equal(card.body.bra, 'BRA 0100');
     assert.equal(card.body.foto, image);
     assert.equal(card.response.headers.get('cache-control'), 'no-store');
 

@@ -535,7 +535,7 @@ function createCarteiraApp({ pool, mailer = null, origin, secret, secureCookie =
   }));
 
   function cardData(row, cpf) {
-    return { nome: row.Nome, cpf, nascimento: row['D. NASC'], uf: row.UF, foto: cardPhoto(row.foto) };
+    return { nome: row.Nome, cpf, nascimento: row['D. NASC'], uf: row.UF, bra: row.BRA ?? null, foto: cardPhoto(row.foto) };
   }
 
   app.post('/consulta/cpf', route(async (req, res) => {
@@ -545,7 +545,7 @@ function createCarteiraApp({ pool, mailer = null, origin, secret, secureCookie =
     if (!isValidCpf(cpf)) throw new RequestError(400, 'CPF inválido.');
     await checkRate(req, cpf, 'cpf-lookup', 5, 50);
     const [rows] = await pool.execute(
-      "SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto` FROM `Associados` WHERE REPLACE(REPLACE(`CPF`, '.', ''), '-', '') = ? LIMIT 2",
+      "SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto`, `BRA` FROM `Associados` WHERE REPLACE(REPLACE(`CPF`, '.', ''), '-', '') = ? LIMIT 2",
       [cpf]
     );
     if (rows.length === 0) throw new RequestError(404, 'CPF não encontrado.');
@@ -559,7 +559,7 @@ function createCarteiraApp({ pool, mailer = null, origin, secret, secureCookie =
       throw new RequestError(403, 'Entre com BRA e senha individual para consultar a carteira.');
     }
     const [rows] = await pool.execute(
-      'SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto` FROM `Associados` WHERE `linha_planilha` = ?',
+      'SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto`, `BRA` FROM `Associados` WHERE `linha_planilha` = ?',
       [session.member_id]
     );
     if (rows.length !== 1) throw new RequestError(404, 'Cadastro não encontrado.');
