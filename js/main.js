@@ -3070,7 +3070,6 @@ document.addEventListener('DOMContentLoaded', () => {
   desktopVideoQuery.addEventListener('change', updateResponsiveVideoSources);
 
   const menuToggle = document.querySelector('.site-header__menu-toggle');
-  const menuCollapseToggle = document.querySelector('.site-header__frame-collapse');
   const mainNavigation = document.querySelector('.site-header__navigation');
   const submenus = document.querySelectorAll('.site-header__submenu');
   const accountMenuToggle = document.querySelector('[data-account-menu-toggle]');
@@ -3152,56 +3151,33 @@ document.addEventListener('DOMContentLoaded', () => {
   if (athleteSearchForm) initAthleteSearch(athleteSearchForm);
 
   const header = menuToggle?.closest('.site-header--home');
-  if (menuToggle && menuCollapseToggle && mainNavigation && header) {
-    const getMenuFrame = () => {
-      if (header.classList.contains('site-header--frame-one')) return 'one';
-      if (header.classList.contains('site-header--expanded')) return 'three';
-      return 'two';
-    };
-
-    const setMenuFrame = (frame, restoreFocus = false) => {
-      const isFrameOne = frame === 'one';
-      const isFrameThree = frame === 'three';
-
-      if (!isFrameThree) {
+  if (menuToggle && mainNavigation && header) {
+    const setMenuOpen = (isOpen, restoreFocus = false) => {
+      if (!isOpen) {
         setSubmenuOpen(false);
         closeAccountMenu();
+        closeMenuSearch();
       }
-      if (isFrameOne) closeMenuSearch();
 
-      header.classList.toggle('site-header--frame-one', isFrameOne);
-      header.classList.toggle('site-header--expanded', isFrameThree);
-      menuToggle.setAttribute('aria-expanded', String(isFrameThree));
-      menuToggle.setAttribute('aria-label', isFrameOne
-        ? 'Abrir barra de ícones'
-        : isFrameThree
-          ? 'Recolher para a barra de ícones'
-          : 'Expandir menu completo');
-      menuCollapseToggle.setAttribute('aria-expanded', String(frame === 'two'));
+      header.classList.toggle('site-header--frame-one', !isOpen);
+      header.classList.toggle('site-header--expanded', isOpen);
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+      menuToggle.setAttribute('aria-label', isOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação');
 
       if (restoreFocus) menuToggle.focus();
     };
 
     menuToggle.addEventListener('click', () => {
-      const frame = getMenuFrame();
-      if (frame === 'one') setMenuFrame('two');
-      else if (frame === 'three') setMenuFrame('two', true);
-      else setMenuFrame('three');
-    });
-
-    menuCollapseToggle.addEventListener('click', () => {
-      if (getMenuFrame() === 'two') setMenuFrame('one', true);
+      setMenuOpen(!header.classList.contains('site-header--expanded'));
     });
 
     const handleMenuEscape = (event) => {
-      if (event.key !== 'Escape') return;
-      const frame = getMenuFrame();
-      if (frame === 'three') setMenuFrame('two', true);
-      else if (frame === 'two') setMenuFrame('one', true);
+      if (event.key === 'Escape' && header.classList.contains('site-header--expanded')) {
+        setMenuOpen(false, true);
+      }
     };
 
     menuToggle.addEventListener('keydown', handleMenuEscape);
-    menuCollapseToggle.addEventListener('keydown', handleMenuEscape);
     mainNavigation.addEventListener('keydown', handleMenuEscape);
   }
 

@@ -111,6 +111,9 @@ não aparecem para integrantes não identificados na
 
 ## Iniciar o ambiente local
 
+O botão com o símbolo da UCA abre diretamente o menu lateral completo. A seta no
+menu ou a tecla Esc com foco na navegação fecha o painel e retorna ao botão.
+
 Após importar a planilha, inicie frontend e API juntos:
 
 ```powershell
