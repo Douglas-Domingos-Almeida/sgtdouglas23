@@ -1,0 +1,14 @@
+--- a/js/main.js
++++ b/js/main.js
+@@ -3228,8 +3228,9 @@
+         let x = 0;
+         let z = 0;
+         for (let i = 0; i < stripCount; i += 1) {
+-          const angle = -Math.PI * progress
+-            + Math.sin(Math.PI * progress) * (i / (stripCount - 1) - 0.5);
++          const bend = (direction < 0 ? 1 : -1)
++            * 1.4 * Math.sin(Math.PI * progress) * i / (stripCount - 1);
++          const angle = Math.max(-Math.PI, Math.min(0, -Math.PI * progress + bend));
+           frames[i].push({ transform: `translate3d(${x}px, 0, ${z}px) rotateY(${angle}rad)` });
+           x += stripWidth * Math.cos(angle);
+           z -= stripWidth * Math.sin(angle);

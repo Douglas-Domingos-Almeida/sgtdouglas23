@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plano de correção: curvatura da folha</title>
+  <style>
+    body { max-width: 62rem; margin: auto; padding: 2rem 1rem; color: #e8eee9; background: #111b20; font: 16px/1.6 system-ui, sans-serif; }
+    h1, h2 { line-height: 1.2; } h2 { margin-top: 2rem; }
+    a { color: #9ed9c1; } .meta { color: #f0c66c; }
+    table { display: block; overflow-x: auto; border-collapse: collapse; }
+    th, td { padding: .6rem; border-bottom: 1px solid #53635b; text-align: left; vertical-align: top; }
+    .node { display: inline-block; padding: 1rem; border: 1px solid #e96f73; border-radius: .5rem; background: #25313b; }
+  </style>
+</head>
+<body>
+  <h1>Plano: curvatura da folha</h1>
+  <p class="meta">#7 · BUG-20261215-6KT4 · galeria-fotos · 15/12/2026 · critical / P0</p>
+  <h2>Defeito e diagnóstico</h2>
+  <p>A folha aparece quase plana no início e estreita no meio, diferentemente da curva ampla do vídeo. O contêiner achata a composição 3D e a variação angular das faixas é pouco pronunciada. Diagnóstico sustentado por inspeção e prévias temporárias; a validação final ainda é necessária.</p>
+  <h2>Estratégia direta</h2>
+  <p>Preservar o espaço 3D da folha e ajustar progressivamente a curvatura das faixas, para que a borda externa levante enquanto o conjunto gira pela lombada. Ajustar profundidade, espaço e limites responsivos para evitar recortes. A foto continua nas duas faces da folha.</p>
+  <h2>Change set proposto</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Tipo</th><th>Artefato</th><th>Propósito</th></tr></thead>
+    <tbody>
+      <tr><td>CHG-001</td><td>Teste</td><td>scripts/gallery-entity.test.js</td><td>Verificar dobra progressiva, continuidade e navegação.</td></tr>
+      <tr><td>CHG-002</td><td>Código</td><td>js/main.js</td><td>Ajustar a geometria das faixas sem mudar a duração.</td></tr>
+      <tr><td>CHG-003</td><td>Estilo</td><td>css/style-modern.css</td><td>Preservar o 3D e reservar espaço para a folha em diferentes telas.</td></tr>
+      <tr><td>CHG-004</td><td>Cache</td><td>index.html</td><td>Atualizar identificadores dos arquivos alterados.</td></tr>
+    </tbody>
+  </table>
+  <h2>Testes planejados</h2>
+  <p>Comprovar a deficiência com teste de reprodução antes da correção. Depois, verificar os dois sentidos, início e fim planos, continuidade, imagem nas duas faces, duração, teclado, movimento reduzido, ampliação e ausência de recortes em 360, 768 e 1280 px, além de tela larga. Executar build e comparar visualmente com o vídeo.</p>
+  <h2>Riscos e limites</h2>
+  <p>Risco médio: geometria 3D e layout responsivo podem afetar visibilidade ou controles. Não alterar dados, ordem das fotos, navegação manual, cores ou o giro atual do livro. A reprodução será uma aproximação visual, pois o código original do vídeo não está disponível.</p>
+  <h2>Mini-grafo e relações</h2>
+  <p><span class="node"><a href="../bug.md">#7 · BUG-20261215-6KT4</a></span> <span> · related-to, proposto · </span> <a href="../../BUG-20261215-ISEM-velocidade-virada/bug.md">#6 · BUG-20261215-ISEM</a></p>
+  <table><thead><tr><th>Origem</th><th>Tipo</th><th>Destino</th><th>Estado</th></tr></thead><tbody><tr><td><a href="../bug.md">BUG-20261215-6KT4</a></td><td>related-to</td><td><a href="../../BUG-20261215-ISEM-velocidade-virada/bug.md">BUG-20261215-ISEM</a></td><td>proposed</td></tr></tbody></table>
+</body>
+</html>

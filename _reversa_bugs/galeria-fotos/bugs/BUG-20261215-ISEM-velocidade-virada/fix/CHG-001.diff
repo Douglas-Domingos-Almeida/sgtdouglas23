@@ -1,0 +1,64 @@
+diff --git a/scripts/gallery-entity.test.js b/scripts/gallery-entity.test.js
+--- a/scripts/gallery-entity.test.js
++++ b/scripts/gallery-entity.test.js
+@@ -270,3 +270,60 @@
+   assert.equal(status.hidden, false);
+   assert.match(status.textContent, /Não foi possível abrir a foto/);
+ });
++
++test('a virada acompanha a duração da referência nos dois sentidos e respeita movimento reduzido', async () => {
++  const start = source.indexOf('  async function selectCard(index, direction = 1)');
++  const end = source.indexOf("  previousButton?.addEventListener('click'", start);
++  assert.ok(start >= 0 && end > start);
++  const durations = source.match(/const (?:movementDuration|pageTurnDuration) = \d+;/g);
++  assert.ok(durations);
++
++  async function turn(direction, reducedMotion) {
++    const animations = [];
++    const selections = [];
++    const controlStates = [];
++    const node = () => ({
++      style: {}, dataset: {}, classList: { add() {} },
++      append() {}, remove() {}, removeAttribute() {}, setAttribute() {},
++      animate(_frames, options) {
++        animations.push(options.duration);
++        return { finished: Promise.resolve() };
++      }
++    });
++    const images = [{ src: 'foto-1', alt: 'Foto 1' }, { src: 'foto-2', alt: 'Foto 2' }];
++    const selectCard = vm.runInNewContext(`(() => {
++      let isHighlightOpen = false, isTurning = false, activePageAnimations = [];
++      ${durations.join('\n')}
++      function updateBookControls() { controlStates.push(isTurning); }
++      ${source.slice(start, end)}
++      return selectCard;
++    })()`, {
++      cards: images.map((image) => ({ querySelector: () => image })),
++      currentIndex: 0,
++      modulo: (index, length) => (index + length) % length,
++      status: null, ensureImageReady: async () => {},
++      motionPreference: { matches: reducedMotion },
++      photoPage: { animate() {} },
++      book: { clientWidth: 800, clientHeight: 500, append() {} },
++      pageImage: { cloneNode: node },
++      copy: { classList: { add() {}, remove() {} } },
++      document: { createElement: node, timeline: { currentTime: 0 } },
++      setCurrentCard: (index) => selections.push(index),
++      controlStates, console
++    });
++    await selectCard(direction, direction);
++    return { animations, selections, controlStates };
++  }
++
++  for (const direction of [-1, 1]) {
++    const result = await turn(direction, false);
++    assert.equal(result.animations.length, 24);
++    assert.ok(result.animations.every((duration) => duration >= 3000 && duration <= 3500));
++    assert.deepEqual(result.selections, [1]);
++    assert.deepEqual(result.controlStates, [true, false]);
++  }
++  const reduced = await turn(1, true);
++  assert.deepEqual(reduced.animations, []);
++  assert.deepEqual(reduced.selections, [1]);
++  assert.deepEqual(reduced.controlStates, [true, false]);
++});

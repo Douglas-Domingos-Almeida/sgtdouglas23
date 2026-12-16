@@ -2199,6 +2199,13 @@ function initGalleryCarousel() {
   const cards = Array.from(set.children);
   const cardsViewport = stage.querySelector('[data-gallery-swipe]');
   const backgroundLayers = Array.from(stage.querySelectorAll('[data-gallery-background-layer]'));
+  const book = stage.querySelector('[data-gallery-book]');
+  const photoPage = stage.querySelector('[data-gallery-photo-page]');
+  const pageImage = stage.querySelector('[data-gallery-page-image]');
+  const pageControls = stage.querySelector('[data-gallery-controls]');
+  const previousButton = stage.querySelector('[data-gallery-previous]');
+  const nextButton = stage.querySelector('[data-gallery-next]');
+  const pagePosition = stage.querySelector('[data-gallery-position]');
   const entity = stage.querySelector('[data-gallery-entity]');
   const title = stage.querySelector('[data-gallery-title]');
   const distances = stage.querySelector('[data-gallery-distances]');
@@ -2216,10 +2223,14 @@ function initGalleryCarousel() {
   const highlightClose = stage.querySelector('[data-gallery-highlight-close]');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const movementDuration = 1000;
+  const pageTurnDuration = 3200;
   const stripDuration = 600;
   const backgroundTransitionDuration = 520;
   const holdDuration = 3500;
   let currentIndex = 0;
+  let isTurning = false;
+  let activePageAnimations = [];
+  let swipeStart = null;
   let nextIndex = 0;
   let activeBackgroundIndex = Math.max(0, backgroundLayers.findIndex((layer) => layer.classList.contains('is-active')));
   let backgroundRequestId = 0;
@@ -2240,6 +2251,11 @@ function initGalleryCarousel() {
   let isHighlightOpen = false;
   let highlightClosing = null;
   let shouldPlay = false;
+
+  if (!book || !photoPage || !pageImage || !pageControls || !previousButton || !nextButton || !pagePosition) {
+    console.error('Não foi possível iniciar o livro de fotos da galeria.');
+    return;
+  }
 
   if (!highlightButton || !highlightDialog || !highlightImage || !highlightContent || !highlightClose) {
     console.error('Não foi possível iniciar a visualização de destaque da galeria.');
@@ -2280,7 +2296,7 @@ function initGalleryCarousel() {
     const failed = image.complete && image.naturalWidth === 0;
     status.hidden = !failed;
     status.textContent = failed
-      ? 'A foto atual não carregou. Deslize para continuar.'
+      ? 'A foto atual não carregou. Use os controles para tentar outra página.'
       : '';
   }
 
@@ -2358,6 +2374,7 @@ function initGalleryCarousel() {
   }
 
   function setCurrentCard(index) {
+    if (!cards.length) return;
     currentIndex = modulo(index, cards.length);
     const image = cards[currentIndex].querySelector('img');
     const [year, month, day] = cards[currentIndex].dataset.date.split('-');
@@ -2396,13 +2413,36 @@ function initGalleryCarousel() {
     if (category) category.textContent = formattedDate;
     if (measureTitle) measureTitle.textContent = event;
     if (measureYear) measureYear.textContent = formattedDate;
+    if (pageImage && image) {
+      pageImage.src = image.currentSrc || image.src;
+      pageImage.alt = image.alt;
+    }
+    if (book) book.hidden = false;
+    if (emptyMessage) emptyMessage.hidden = true;
+    if (status) status.hidden = true;
     if (image) updateImageStatus(image);
+    updateBookControls();
     cards.forEach((card, index) => {
       const isCurrent = index === currentIndex;
       card.classList.toggle('is-current', isCurrent);
       if (isCurrent) card.setAttribute('aria-current', 'true');
       else card.removeAttribute('aria-current');
     });
+  }
+
+  function updateBookControls() {
+    const hasPhotos = cards.length > 0;
+    if (book) book.hidden = !hasPhotos;
+    if (pageControls) pageControls.hidden = !hasPhotos;
+    if (previousButton) previousButton.disabled = cards.length < 2 || isTurning;
+    if (nextButton) nextButton.disabled = cards.length < 2 || isTurning;
+    if (pagePosition) {
+      pagePosition.textContent = hasPhotos ? `Página ${currentIndex + 1} de ${cards.length}` : '';
+    }
+    if (highlightButton) {
+      highlightButton.disabled = isTurning;
+      highlightButton.hidden = !hasPhotos || isTurning;
+    }
   }
 
   function pauseHold() {
@@ -2699,78 +2739,153 @@ function initGalleryCarousel() {
   }
   cards.forEach(watchCardImage);
 
-  function scrollCardIntoView(index) {
-    if (!cardsViewport) return;
-    const cardRect = cards[index].getBoundingClientRect();
-    const viewportRect = cardsViewport.getBoundingClientRect();
-    const delta = cardRect.left + cardRect.width / 2 - (viewportRect.left + viewportRect.width / 2);
-    if (Math.abs(delta) < 1) return;
-
-    programmaticScrollIndex = index;
-    window.clearTimeout(programmaticScrollTimer);
-    cardsViewport.scrollBy({
-      left: delta,
-      behavior: motionPreference.matches ? 'auto' : 'smooth'
-    });
-    if (motionPreference.matches) {
-      programmaticScrollIndex = null;
-      return;
-    }
-    programmaticScrollTimer = window.setTimeout(() => {
-      programmaticScrollIndex = null;
-    }, 700);
-  }
-
-  function selectCard(index, shouldScroll = true) {
-    if (isHighlightOpen) return;
+  async function selectCard(index, direction = 1) {
+    if (isHighlightOpen || isTurning || !cards.length) return;
     const selectedIndex = modulo(index, cards.length);
-    if (selectedIndex === currentIndex) {
-      if (shouldScroll) scrollCardIntoView(selectedIndex);
+    if (selectedIndex === currentIndex) return;
+
+    const currentImage = cards[currentIndex].querySelector('img');
+    const nextImage = cards[selectedIndex].querySelector('img');
+    if (!currentImage || !nextImage) {
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'Não foi possível abrir esta página porque a foto não está disponível.';
+      }
+      console.error('Não foi possível virar a página da galeria: foto ausente.');
       return;
     }
 
-    cancelCurrentCycle();
-    holdRemaining = holdDuration;
-    currentIndex = selectedIndex;
-    nextIndex = modulo(selectedIndex + 1, cards.length);
-    setCurrentCard(selectedIndex);
-    if (shouldScroll) scrollCardIntoView(selectedIndex);
+    isTurning = true;
+    updateBookControls();
+    if (status) {
+      status.hidden = false;
+      status.textContent = 'Preparando a próxima página...';
+    }
 
-    const image = cards[selectedIndex].querySelector('img');
-    updateGalleryBackground(image, !motionPreference.matches).then(() => {
-      if (currentIndex === selectedIndex) resumeHold();
-    });
+    let turningPage = null;
+    let previousPhoto = null;
+    try {
+      await Promise.all([ensureImageReady(currentImage), ensureImageReady(nextImage)]);
+      if (motionPreference.matches || !photoPage || typeof photoPage.animate !== 'function') {
+        setCurrentCard(selectedIndex);
+        return;
+      }
+
+      const currentSource = currentImage.currentSrc || currentImage.src;
+      const nextSource = nextImage.currentSrc || nextImage.src;
+      turningPage = document.createElement('div');
+      turningPage.className = 'card-marquee__turning-page';
+      turningPage.setAttribute('aria-hidden', 'true');
+      const width = book.clientWidth;
+      const height = book.clientHeight;
+      const stripCount = 24;
+      const stripWidth = width / (2 * stripCount);
+      const strips = [];
+      const frontSource = direction < 0 ? nextSource : currentSource;
+      const backSource = direction < 0 ? currentSource : nextSource;
+      for (let i = 0; i < stripCount; i += 1) {
+        const strip = document.createElement('div');
+        strip.className = 'card-marquee__turning-strip';
+        strip.style.width = `${stripWidth + 0.5}px`;
+        for (const [side, source, offset] of [
+          ['front', frontSource, width / 2 + i * stripWidth],
+          ['back', backSource, width / 2 - (i + 1) * stripWidth]
+        ]) {
+          const face = document.createElement('div');
+          face.className = `card-marquee__turning-page-face card-marquee__turning-page-face--${side}`;
+          const image = document.createElement('img');
+          image.src = source;
+          image.alt = '';
+          image.draggable = false;
+          image.style.width = `${width}px`;
+          image.style.height = `${height}px`;
+          image.style.left = `${-offset}px`;
+          face.append(image);
+          strip.append(face);
+        }
+        turningPage.append(strip);
+        strips.push(strip);
+      }
+
+      previousPhoto = pageImage.cloneNode(false);
+      previousPhoto.removeAttribute('data-gallery-page-image');
+      previousPhoto.classList.add('card-marquee__photo--previous');
+      previousPhoto.dataset.direction = direction < 0 ? 'previous' : 'next';
+      previousPhoto.alt = '';
+      previousPhoto.setAttribute('aria-hidden', 'true');
+      book.append(previousPhoto, turningPage);
+      pageImage.src = nextSource;
+      pageImage.alt = nextImage.alt;
+      if (status) status.hidden = true;
+      copy?.classList.add('is-turning');
+      const frames = strips.map(() => []);
+      for (let step = 0; step <= 40; step += 1) {
+        const phase = step / 40;
+        const turnProgress = Math.max(0, (phase - 0.15) / 0.85);
+        const progress = direction < 0 ? 1 - turnProgress : turnProgress;
+        const wave = Math.sin(Math.PI * phase);
+        let x = 0;
+        let z = 0;
+        for (let i = 0; i < stripCount; i += 1) {
+          const position = i / (stripCount - 1);
+          const bend = 0.9 * wave
+            * ((direction > 0 ? 1 : -1) * Math.cos(Math.PI * phase) * (2 * position - 1)
+              + 0.4 * wave * Math.sin(2 * Math.PI * position));
+          const angle = -Math.PI * progress + bend;
+          frames[i].push({ transform: `translate3d(${x}px, 0, ${z}px) rotateY(${angle}rad)` });
+          x += stripWidth * Math.cos(angle);
+          z -= stripWidth * Math.sin(angle);
+        }
+      }
+      activePageAnimations = strips.map((strip, index) => strip.animate(frames[index], {
+        duration: pageTurnDuration, easing: 'cubic-bezier(0.76, 0, 0.24, 1)', fill: 'forwards'
+      }));
+      const animationStart = document.timeline.currentTime;
+      if (animationStart !== null) activePageAnimations.forEach((animation) => { animation.startTime = animationStart; });
+      await Promise.all(activePageAnimations.map((animation) => animation.finished));
+      setCurrentCard(selectedIndex);
+    } catch (error) {
+      setCurrentCard(currentIndex);
+      if (status) {
+        status.hidden = false;
+        status.textContent = 'Não foi possível virar a página. A fotografia atual foi mantida.';
+      }
+      console.error('Não foi possível virar a página da galeria.', error);
+    } finally {
+      activePageAnimations = [];
+      turningPage?.remove();
+      previousPhoto?.remove();
+      copy?.classList.remove('is-turning');
+      isTurning = false;
+      updateBookControls();
+    }
   }
 
-  function nearestCardIndex() {
-    if (!cardsViewport) return currentIndex;
-    const viewportRect = cardsViewport.getBoundingClientRect();
-    const center = viewportRect.left + viewportRect.width / 2;
-    return cards.reduce((nearest, card, index) => {
-      const rect = card.getBoundingClientRect();
-      const currentDistance = Math.abs(rect.left + rect.width / 2 - center);
-      const nearestRect = cards[nearest].getBoundingClientRect();
-      const nearestDistance = Math.abs(nearestRect.left + nearestRect.width / 2 - center);
-      return currentDistance < nearestDistance ? index : nearest;
-    }, 0);
-  }
+  previousButton?.addEventListener('click', () => selectCard(currentIndex - 1, -1));
+  nextButton?.addEventListener('click', () => selectCard(currentIndex + 1, 1));
 
-  cardsViewport?.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+  stage.addEventListener('keydown', (event) => {
+    if (event.target !== stage || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    selectCard(currentIndex + (event.key === 'ArrowRight' ? 1 : -1));
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    selectCard(currentIndex + direction, direction);
   });
 
-  cardsViewport?.addEventListener('scroll', () => {
-    if (activeCycle || isPreparing || programmaticScrollIndex !== null) return;
-    window.clearTimeout(scrollTimer);
-    scrollTimer = window.setTimeout(() => {
-      if (activeCycle || isPreparing || programmaticScrollIndex !== null) return;
-      const index = nearestCardIndex();
-      if (index !== currentIndex) selectCard(index, false);
-    }, 120);
-  }, { passive: true });
+  photoPage?.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    swipeStart = { x: event.clientX, y: event.clientY };
+  });
+  photoPage?.addEventListener('pointerup', (event) => {
+    if (!swipeStart) return;
+    const deltaX = event.clientX - swipeStart.x;
+    const deltaY = event.clientY - swipeStart.y;
+    swipeStart = null;
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+    const direction = deltaX < 0 ? 1 : -1;
+    selectCard(currentIndex + direction, direction);
+  });
+  photoPage?.addEventListener('pointercancel', () => { swipeStart = null; });
 
   cardsViewport?.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse') return;
@@ -2815,6 +2930,9 @@ function initGalleryCarousel() {
 
   function syncMotionPreference() {
     if (motionPreference.matches) {
+      activePageAnimations.forEach((animation) => {
+        if (animation.playState === 'running') animation.finish();
+      });
       const cycle = activeCycle;
       const pending = cycle?.index ?? pendingIndex;
       cancelCurrentCycle();
@@ -2830,15 +2948,7 @@ function initGalleryCarousel() {
   }
 
   function applyPlaybackState() {
-    shouldPlay = Boolean(
-      !motionPreference.matches
-      && isVisible
-      && isPageVisible
-      && !isHovered
-      && !isFocused
-      && !isDragging
-      && !isHighlightOpen
-    );
+    shouldPlay = false;
     stage.classList.toggle('is-playing', shouldPlay);
 
     if (activeCycle) {
@@ -2856,7 +2966,7 @@ function initGalleryCarousel() {
     }
 
     async function openHighlight() {
-      if (isHighlightOpen || !cards.length || !copy || !highlightDialog || !highlightImage || !highlightContent || !highlightClose) return;
+      if (isHighlightOpen || isTurning || !cards.length || !copy || !highlightDialog || !highlightImage || !highlightContent || !highlightClose) return;
       isHighlightOpen = true;
       cancelCurrentCycle();
       window.clearTimeout(scrollTimer);
@@ -2970,13 +3080,12 @@ function initGalleryCarousel() {
     watchCardImage(card);
     if (emptyMessage) emptyMessage.hidden = true;
     if (copy) copy.hidden = false;
+    if (book) book.hidden = false;
     if (highlightButton) highlightButton.hidden = false;
-    if (cardsViewport) cardsViewport.hidden = false;
     if (cards.length === 1) {
       setCurrentCard(0);
-      updateGalleryBackground(image, false);
-      measureCarousel();
     }
+    updateBookControls();
     applyPlaybackState();
   }
 
@@ -3026,21 +3135,6 @@ function initGalleryCarousel() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const abramAthleteSearchInput = document.getElementById('abram-athlete-search');
-  const abramCardSearchButton = document.querySelector('.abram-card__search-submit');
-
-  if (abramAthleteSearchInput && abramCardSearchButton) {
-    const updateAbramCardSearchButtonAppearance = () => {
-      abramCardSearchButton.classList.toggle(
-        'abram-card__search-submit--has-text',
-        abramAthleteSearchInput.value.trim().length > 0
-      );
-    };
-
-    abramAthleteSearchInput.addEventListener('input', updateAbramCardSearchButtonAppearance);
-    updateAbramCardSearchButtonAppearance();
-  }
-
   initGalleryCarousel();
   initPhotoRegistration();
   initTestimonialActions();

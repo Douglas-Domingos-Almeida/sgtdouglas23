@@ -1,0 +1,20 @@
+--- a/scripts/gallery-entity.test.js
++++ b/scripts/gallery-entity.test.js
+@@ -345,6 +345,17 @@
+       const dz = z1 - z0;
+       return (dx * (zm - z0) - dz * (xm - x0)) / (dx * dx + dz * dz);
+     };
++    const [startX, startZ] = pointAt(result.animations[0], 2);
++    const [endX, endZ] = pointAt(result.animations.at(-1), 2);
++    const initialChordLength = Math.hypot(endX - startX, endZ - startZ);
++    assert.ok(
++      Math.abs(arcAt(2)) > 0.015,
++      'a folha deve começar a formar uma curva'
++    );
++    assert.ok(
++      Math.abs(endZ - startZ) / initialChordLength < 0.025,
++      'a folha deve formar a curva antes de girar pela lombada'
++    );
+     for (const frame of [1, 2, 5, 10]) {
+       assert.ok(direction * arcAt(frame) > 0.005);
+     }

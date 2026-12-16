@@ -1,0 +1,47 @@
+--- a/scripts/gallery-entity.test.js
++++ b/scripts/gallery-entity.test.js
+@@ -323,12 +323,25 @@
+       assert.ok(match);
+       return Number(match[1]);
+     };
+-    const inner = angleAt(result.animations[0], 10);
+-    const outer = angleAt(result.animations.at(-1), 10);
+-    assert.ok(direction > 0 ? outer < inner - 0.4 : outer > inner + 0.4);
+-    const settlingInner = angleAt(result.animations[0], 30);
+-    const settlingOuter = angleAt(result.animations.at(-1), 30);
+-    assert.ok(direction > 0 ? settlingOuter > settlingInner + 0.2 : settlingOuter < settlingInner - 0.2);
++    const pointAt = (animation, frame) => {
++      const match = animation.frames[frame].transform.match(/translate3d\(([-.\de]+)px,\s*0,\s*([-.\de]+)px\)/);
++      assert.ok(match);
++      return [Number(match[1]), Number(match[2])];
++    };
++    const arcAt = (frame) => {
++      const [x0, z0] = pointAt(result.animations[0], frame);
++      const [xm, zm] = pointAt(result.animations[12], frame);
++      const [x1, z1] = pointAt(result.animations.at(-1), frame);
++      const dx = x1 - x0;
++      const dz = z1 - z0;
++      return (dx * (zm - z0) - dz * (xm - x0)) / (dx * dx + dz * dz);
++    };
++    for (const frame of [1, 2, 5, 10]) {
++      assert.ok(direction * arcAt(frame) > 0.005);
++    }
++    for (const frame of [30, 35, 38, 39]) {
++      assert.ok(-direction * arcAt(frame) > 0.005);
++    }
+     const crossingAngles = result.animations.map((animation) => angleAt(animation, 20));
+     assert.ok(Math.max(...crossingAngles) - Math.min(...crossingAngles) > 0.2);
+     for (const animation of result.animations) {
+@@ -341,11 +354,7 @@
+       assert.ok(Math.abs(last - (direction > 0 ? -Math.PI : 0)) < 1e-6);
+     }
+     for (const frame of [5, 10, 20, 30, 35]) {
+-      const points = result.animations.map((animation) => {
+-        const match = animation.frames[frame].transform.match(/translate3d\(([-.\de]+)px,\s*0,\s*([-.\de]+)px\)/);
+-        assert.ok(match);
+-        return [Number(match[1]), Number(match[2])];
+-      });
++      const points = result.animations.map((animation) => pointAt(animation, frame));
+       for (let i = 1; i < points.length; i += 1) {
+         const distance = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+         assert.ok(Math.abs(distance - 800 / 48) < 1e-6);

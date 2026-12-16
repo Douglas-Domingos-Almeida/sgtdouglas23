@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plano de correção: virada da galeria</title>
+  <style>
+    body { max-width: 62rem; margin: auto; padding: 2rem 1rem; color: #e8eee9; background: #111b20; font: 16px/1.6 system-ui, sans-serif; }
+    h1, h2 { line-height: 1.2; } h2 { margin-top: 2rem; }
+    a { color: #9ed9c1; } .meta { color: #f0c66c; }
+    table { display: block; overflow-x: auto; border-collapse: collapse; }
+    th, td { padding: .6rem; border-bottom: 1px solid #53635b; text-align: left; vertical-align: top; }
+    .node { display: inline-block; padding: 1rem; border: 1px solid #e96f73; border-radius: .5rem; background: #25313b; }
+  </style>
+</head>
+<body>
+  <h1>Plano: velocidade da virada de página</h1>
+  <p class="meta">#6 · BUG-20261215-ISEM · galeria-fotos · 15/12/2026 · critical / P0</p>
+  <h2>Defeito e causa</h2>
+  <p>A virada dura 1 segundo na galeria. A animação das faixas usa uma constante de 1000 ms, também usada por outra animação. Causa confirmada pela inspeção do código e da animação no navegador.</p>
+  <p>Os quadros do vídeo mostram uma passagem de aproximadamente 3 segundos. A medição é visual e seus limites exatos não foram determinados.</p>
+  <h2>Estratégia</h2>
+  <p>Correção direta escolhida pelo usuário: usar aproximadamente 3,2 segundos apenas na virada da folha, mantendo a duração original da expansão de cartões. O valor será conferido visualmente contra a referência.</p>
+  <h2>Change set proposto</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Tipo</th><th>Artefato</th><th>Propósito</th></tr></thead>
+    <tbody>
+      <tr><td>CHG-001</td><td>Teste</td><td>scripts/gallery-entity.test.js</td><td>Reproduzir a duração insuficiente e proteger navegação e movimento reduzido.</td></tr>
+      <tr><td>CHG-002</td><td>Código</td><td>js/main.js</td><td>Ajustar somente a duração da folha.</td></tr>
+      <tr><td>CHG-003</td><td>Cache</td><td>index.html</td><td>Atualizar o identificador do script para entregar a correção.</td></tr>
+    </tbody>
+  </table>
+  <h2>Testes planejados</h2>
+  <p>Demonstrar que o teste de reprodução falha antes e passa depois. Verificar os dois sentidos, o bloqueio dos controles durante a virada e a troca sem animação com movimento reduzido; executar o build e comparar no navegador.</p>
+  <h2>Riscos e limites</h2>
+  <p>Risco baixo: alteração visual reversível, sem dados ou contratos externos. Curvatura e desenho da folha não fazem parte deste ajuste. A duração exata do vídeo é uma estimativa, não uma especificação original recuperada.</p>
+  <h2>Mini-grafo e relações</h2>
+  <p class="node"><a href="../bug.md">#6 · BUG-20261215-ISEM</a> · aberto</p>
+  <p>Não há relações registradas com outros bugs.</p>
+  <table><thead><tr><th>Origem</th><th>Tipo</th><th>Destino</th><th>Estado</th></tr></thead><tbody><tr><td><a href="../bug.md">BUG-20261215-ISEM</a></td><td colspan="3">Nenhuma relação registrada</td></tr></tbody></table>
+</body>
+</html>

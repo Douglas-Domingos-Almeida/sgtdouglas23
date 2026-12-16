@@ -1,0 +1,11 @@
+--- a/scripts/gallery-entity.test.js
++++ b/scripts/gallery-entity.test.js
+@@ -330,6 +330,8 @@
+     const settlingInner = angleAt(result.animations[0], 30);
+     const settlingOuter = angleAt(result.animations.at(-1), 30);
+     assert.ok(direction > 0 ? settlingOuter > settlingInner + 0.2 : settlingOuter < settlingInner - 0.2);
++    const crossingAngles = result.animations.map((animation) => angleAt(animation, 20));
++    assert.ok(Math.max(...crossingAngles) - Math.min(...crossingAngles) > 0.2);
+     for (const animation of result.animations) {
+       const first = angleAt(animation, 0);
+       const last = angleAt(animation, 40);

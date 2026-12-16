@@ -1,0 +1,12 @@
+--- a/js/main.js
++++ b/js/main.js
+@@ -3222,7 +3222,8 @@
+       const frames = strips.map(() => []);
+       for (let step = 0; step <= 40; step += 1) {
+         const phase = step / 40;
+-        const progress = direction < 0 ? 1 - phase : phase;
++        const turnProgress = Math.max(0, (phase - 0.15) / 0.85);
++        const progress = direction < 0 ? 1 - turnProgress : turnProgress;
+         const wave = Math.sin(Math.PI * phase);
+         let x = 0;
+         let z = 0;

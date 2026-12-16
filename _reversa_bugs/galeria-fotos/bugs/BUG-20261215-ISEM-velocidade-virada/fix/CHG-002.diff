@@ -1,0 +1,11 @@
+diff --git a/js/main.js b/js/main.js
+--- a/js/main.js
++++ b/js/main.js
+@@ -2625,3 +2625,4 @@
+   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+   const movementDuration = 1000;
++  const pageTurnDuration = 3200;
+   const stripDuration = 600;
+@@ -3235,1 +3236,1 @@
+-        duration: movementDuration, easing: 'cubic-bezier(0.76, 0, 0.24, 1)', fill: 'forwards'
++        duration: pageTurnDuration, easing: 'cubic-bezier(0.76, 0, 0.24, 1)', fill: 'forwards'

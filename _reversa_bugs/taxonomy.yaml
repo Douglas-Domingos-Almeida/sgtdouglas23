@@ -1,0 +1,6 @@
+area:
+  - frontend
+module:
+  - resultados-historicos-e-importacao
+feature:
+  - ranking

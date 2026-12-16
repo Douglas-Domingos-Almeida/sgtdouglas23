@@ -1,0 +1,12 @@
+--- a/index.html
++++ b/index.html
+@@ -10,3 +10,3 @@
+-  <link rel="stylesheet" href="css/style-modern.css?v=20261215-book-rotated">
++  <link rel="stylesheet" href="css/style-modern.css?v=20261215-book-curvature">
+ </head>
+ <body>
+@@ -167,3 +167,3 @@
+     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
+-    <script src="js/main.js?v=20261215-book-page-timing"></script>
++    <script src="js/main.js?v=20261215-book-curvature"></script>
+     <script src="js/carteira.js?v=20261212-carteira-master-flip" defer></script>

@@ -1,0 +1,19 @@
+--- /dev/null
++++ b/_reversa_sdd/addenda/bug-BUG-20261215-N54Z-v001.md
+@@ -0,0 +1,15 @@
++# Sequência da curvatura da folha do livro de fotos
++
++- Bug: BUG-20261215-N54Z.
++- Versão: 001, adendo imutável.
++- Veredito: spec-desatualizada.
++- Complementa e altera a leitura de: `_reversa_sdd/addenda/bug-BUG-20261215-6KT4-v001.md#comportamento-especificado`, item 1.
++- Vigência: a partir de 2026-12-15.
++- Aprovação: usuário aceitou visualmente a correção e escolheu o veredito spec-desatualizada.
++
++## Delta
++
++Antes: a borda externa começa a se curvar e levantar enquanto a folha gira pela lombada.
++
++Agora: com movimento normal, a folha começa a formar um arco visual com o centro mais alto que as extremidades; em seguida, gira pela lombada. A fotografia acompanha a deformação. Permanecem vigentes os demais itens do adendo anterior, inclusive os dois sentidos, a duração estabelecida e o movimento reduzido.
++
++Evidências: `_reversa_bugs/galeria-fotos/bugs/BUG-20261215-N54Z-arco-curvatura/evidence/verification.md`.

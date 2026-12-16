@@ -1,0 +1,12 @@
+--- a/scripts/gallery-entity.test.js
++++ b/scripts/gallery-entity.test.js
+@@ -326,6 +326,9 @@
+     const inner = angleAt(result.animations[0], 10);
+     const outer = angleAt(result.animations.at(-1), 10);
+     assert.ok(direction > 0 ? outer < inner - 0.4 : outer > inner + 0.4);
++    const settlingInner = angleAt(result.animations[0], 30);
++    const settlingOuter = angleAt(result.animations.at(-1), 30);
++    assert.ok(direction > 0 ? settlingOuter > settlingInner + 0.2 : settlingOuter < settlingInner - 0.2);
+     for (const animation of result.animations) {
+       const first = angleAt(animation, 0);
+       const last = angleAt(animation, 40);

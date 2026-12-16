@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plano de correção: arco da folha</title>
+  <style>
+    body { max-width: 62rem; margin: auto; padding: 2rem 1rem; color: #e8eee9; background: #111b20; font: 16px/1.6 system-ui, sans-serif; }
+    h1, h2 { line-height: 1.2; } h2 { margin-top: 2rem; }
+    a { color: #9ed9c1; } .meta { color: #f0c66c; }
+    table { display: block; overflow-x: auto; border-collapse: collapse; }
+    th, td { padding: .6rem; border-bottom: 1px solid #53635b; text-align: left; vertical-align: top; }
+    .node { display: inline-block; padding: 1rem; border: 1px solid #e96f73; border-radius: .5rem; background: #25313b; }
+  </style>
+</head>
+<body>
+  <h1>Plano: arco da folha</h1>
+  <p class="meta">#8 · BUG-20261215-N54Z · galeria-fotos · 15/12/2026 · critical / P0</p>
+  <h2>Defeito e diagnóstico</h2>
+  <p>Após a alteração anterior, o usuário informou que a folha ainda começa com arco côncavo e só depois apresenta o arco desejado. Ele pede agora que a folha primeiro forme um arco visual como ∩ e depois vire. A geometria tridimensional exata do vídeo ainda não foi comprovada.</p>
+  <p>O teste anterior verifica propriedades geométricas locais das faixas, mas sua aprovação não comprovou a forma percebida na projeção da tela. A implementação atual também inicia a progressão da rotação junto com a deformação, sem uma fase dedicada à formação inicial do arco.</p>
+  <h2>Estratégia direta</h2>
+  <p>Investigar a geometria projetada e construir uma fase inicial na qual a folha se curve como ∩ antes de girar pela lombada. Em seguida, iniciar o giro mantendo uma transição contínua, com a fotografia acompanhando a folha, e acomodá-la no final. Adaptar aos dois sentidos e comparar início, cruzamento e assentamento. Preservar a duração de 3,2 segundos, o giro atual do livro, a foto, os controles e o movimento reduzido.</p>
+  <h2>Change set proposto</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Tipo</th><th>Artefato</th><th>Propósito</th></tr></thead>
+    <tbody>
+      <tr><td>CHG-009</td><td>Teste</td><td>scripts/gallery-entity.test.js</td><td>Verificar formação inicial da curva antes do giro e preservar os comportamentos existentes.</td></tr>
+      <tr><td>CHG-010</td><td>Código</td><td>js/main.js</td><td>Separar a formação inicial da curva da progressão da rotação.</td></tr>
+      <tr><td>CHG-011</td><td>Cache</td><td>index.html</td><td>Atualizar a versão do recurso alterado.</td></tr>
+    </tbody>
+  </table>
+  <h2>Testes planejados</h2>
+  <p>Demonstrar com teste que a folha se curva antes de iniciar o giro; confirmar que o teste falha antes da correção. Nenhum teste geométrico isolado será tratado como prova da aparência. Depois, inspecionar no navegador os primeiros instantes e as demais fases observáveis, nos dois sentidos, com início e fim planos, continuidade da foto, duração e movimento reduzido. Medir recortes em 320, 360, 768, 1024, 1280 e 1920 px, testar teclado e controles, executar build e solicitar avaliação visual do usuário. No instante em que a folha é vista de perfil, a projeção não permite uma leitura confiável de ∩.</p>
+  <p>O vídeo observado mostra a virada da esquerda para a direita. O sentido inverso será verificado por coerência e continuidade, sem atribuir ao vídeo evidência que ele não fornece.</p>
+  <h2>Riscos e limites</h2>
+  <p>Risco médio: alteração de perspectiva e geometria 3D pode causar recortes ou distorções. Não alterar dados, conteúdo, cores ou navegação. O resultado deve ser apresentado como aproximação, salvo evidência suficiente de equivalência.</p>
+  <h2>Mini-grafo e relações</h2>
+  <p><span class="node"><a href="../bug.md">#8 · BUG-20261215-N54Z</a></span> <span> · regression-of, proposta · </span> <a href="../../BUG-20261215-6KT4-curvatura-folha/bug.md">#7 · BUG-20261215-6KT4</a></p>
+  <table>
+    <thead><tr><th>Origem</th><th>Tipo</th><th>Destino</th><th>Estado</th></tr></thead>
+    <tbody><tr><td><a href="../bug.md">BUG-20261215-N54Z</a></td><td>regression-of</td><td><a href="../../BUG-20261215-6KT4-curvatura-folha/bug.md">BUG-20261215-6KT4</a></td><td>proposed</td></tr></tbody>
+  </table>
+</body>
+</html>

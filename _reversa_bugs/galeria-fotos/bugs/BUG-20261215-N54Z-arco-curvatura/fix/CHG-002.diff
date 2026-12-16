@@ -1,0 +1,21 @@
+--- a/js/main.js
++++ b/js/main.js
+@@ -3221,12 +3221,16 @@
+       copy?.classList.add('is-turning');
+       const frames = strips.map(() => []);
+       for (let step = 0; step <= 40; step += 1) {
+-        const progress = direction < 0 ? 1 - step / 40 : step / 40;
++        const phase = step / 40;
++        const progress = direction < 0 ? 1 - phase : phase;
+         let x = 0;
+         let z = 0;
+         for (let i = 0; i < stripCount; i += 1) {
++          const position = i / (stripCount - 1);
+           const bend = (direction < 0 ? 1 : -1)
+-            * 1.4 * Math.sin(Math.PI * progress) * i / (stripCount - 1);
++            * 1.4 * Math.sin(Math.PI * phase) * position
++            * (Math.cos(Math.PI * phase)
++              + 1.2 * (1 - position) * Math.sin(Math.PI * phase));
+           const angle = Math.max(-Math.PI, Math.min(0, -Math.PI * progress + bend));
+           frames[i].push({ transform: `translate3d(${x}px, 0, ${z}px) rotateY(${angle}rad)` });
+           x += stripWidth * Math.cos(angle);

@@ -1,0 +1,45 @@
+--- a/css/style-modern.css
++++ b/css/style-modern.css
+@@ -12590,7 +12590,7 @@
+   background: transparent;
+   perspective: 2800px;
+   perspective-origin: center 100%;
+-  transform: rotateX(50deg) rotateZ(-20deg);
++  transform: rotateX(50deg) rotateZ(-5deg);
+   transform-style: preserve-3d;
+ }
+ 
+@@ -12918,7 +12918,7 @@
+     min-height: 0;
+     margin-block: 0 10px;
+     border-radius: 12px;
+-    transform: rotateX(28deg) rotateZ(-20deg) scale(0.75);
++    transform: rotateX(28deg) rotateZ(-5deg) scale(0.75);
+   }
+ 
+   .page-home .card-marquee__left-page {
+@@ -12977,7 +12977,7 @@
+ 
+ @media (max-width: 340px) {
+   .page-home .card-marquee__book {
+-    transform: rotateX(28deg) rotateZ(-20deg) scale(0.6);
++    transform: rotateX(28deg) rotateZ(-5deg) scale(0.6);
+   }
+ }
+ 
+@@ -12989,7 +12989,7 @@
+ 
+   .page-home .card-marquee__book {
+     margin-bottom: 70px;
+-    transform: rotateX(50deg) rotateZ(-20deg) scale(0.85);
++    transform: rotateX(50deg) rotateZ(-5deg) scale(0.85);
+   }
+ 
+   .page-home .card-marquee__left-page {
+--- a/index.html
++++ b/index.html
+@@ -10,3 +10,3 @@
+-  <link rel="stylesheet" href="css/style-modern.css?v=20261215-book-curvature">
++  <link rel="stylesheet" href="css/style-modern.css?v=20261215-book-rotation-right-15">
+ </head>
+ <body>

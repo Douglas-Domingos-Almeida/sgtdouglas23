@@ -270,3 +270,110 @@ test('falha de carregamento do destaque é informada e libera o carrossel', asyn
   assert.equal(status.hidden, false);
   assert.match(status.textContent, /Não foi possível abrir a foto/);
 });
+
+test('a virada acompanha a duração da referência nos dois sentidos e respeita movimento reduzido', async () => {
+  const start = source.indexOf('  async function selectCard(index, direction = 1)');
+  const end = source.indexOf("  previousButton?.addEventListener('click'", start);
+  assert.ok(start >= 0 && end > start);
+  const durations = source.match(/const (?:movementDuration|pageTurnDuration) = \d+;/g);
+  assert.ok(durations);
+
+  async function turn(direction, reducedMotion) {
+    const animations = [];
+    const selections = [];
+    const controlStates = [];
+    const node = () => ({
+      style: {}, dataset: {}, classList: { add() {} },
+      append() {}, remove() {}, removeAttribute() {}, setAttribute() {},
+      animate(frames, options) {
+        animations.push({ frames, duration: options.duration });
+        return { finished: Promise.resolve() };
+      }
+    });
+    const images = [{ src: 'foto-1', alt: 'Foto 1' }, { src: 'foto-2', alt: 'Foto 2' }];
+    const selectCard = vm.runInNewContext(`(() => {
+      let isHighlightOpen = false, isTurning = false, activePageAnimations = [];
+      ${durations.join('\n')}
+      function updateBookControls() { controlStates.push(isTurning); }
+      ${source.slice(start, end)}
+      return selectCard;
+    })()`, {
+      cards: images.map((image) => ({ querySelector: () => image })),
+      currentIndex: 0,
+      modulo: (index, length) => (index + length) % length,
+      status: null, ensureImageReady: async () => {},
+      motionPreference: { matches: reducedMotion },
+      photoPage: { animate() {} },
+      book: { clientWidth: 800, clientHeight: 500, append() {} },
+      pageImage: { cloneNode: node },
+      copy: { classList: { add() {}, remove() {} } },
+      document: { createElement: node, timeline: { currentTime: 0 } },
+      setCurrentCard: (index) => selections.push(index),
+      controlStates, console
+    });
+    await selectCard(direction, direction);
+    return { animations, selections, controlStates };
+  }
+
+  for (const direction of [-1, 1]) {
+    const result = await turn(direction, false);
+    assert.equal(result.animations.length, 24);
+    assert.ok(result.animations.every(({ duration }) => duration >= 3000 && duration <= 3500));
+    const angleAt = (animation, frame) => {
+      const match = animation.frames[frame].transform.match(/rotateY\(([-.\de]+)rad\)/);
+      assert.ok(match);
+      return Number(match[1]);
+    };
+    const pointAt = (animation, frame) => {
+      const match = animation.frames[frame].transform.match(/translate3d\(([-.\de]+)px,\s*0,\s*([-.\de]+)px\)/);
+      assert.ok(match);
+      return [Number(match[1]), Number(match[2])];
+    };
+    const arcAt = (frame) => {
+      const [x0, z0] = pointAt(result.animations[0], frame);
+      const [xm, zm] = pointAt(result.animations[12], frame);
+      const [x1, z1] = pointAt(result.animations.at(-1), frame);
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      return (dx * (zm - z0) - dz * (xm - x0)) / (dx * dx + dz * dz);
+    };
+    const [startX, startZ] = pointAt(result.animations[0], 2);
+    const [endX, endZ] = pointAt(result.animations.at(-1), 2);
+    const initialChordLength = Math.hypot(endX - startX, endZ - startZ);
+    assert.ok(
+      Math.abs(arcAt(2)) > 0.015,
+      'a folha deve começar a formar uma curva'
+    );
+    assert.ok(
+      Math.abs(endZ - startZ) / initialChordLength < 0.025,
+      'a folha deve formar a curva antes de girar pela lombada'
+    );
+    for (const frame of [1, 2, 5, 10]) {
+      assert.ok(direction * arcAt(frame) > 0.005);
+    }
+    for (const frame of [30, 35, 38, 39]) {
+      assert.ok(-direction * arcAt(frame) > 0.005);
+    }
+    const crossingAngles = result.animations.map((animation) => angleAt(animation, 20));
+    assert.ok(Math.max(...crossingAngles) - Math.min(...crossingAngles) > 0.2);
+    for (const animation of result.animations) {
+      const first = angleAt(animation, 0);
+      const last = angleAt(animation, 40);
+      assert.ok(Math.abs(first - (direction > 0 ? 0 : -Math.PI)) < 1e-6);
+      assert.ok(Math.abs(last - (direction > 0 ? -Math.PI : 0)) < 1e-6);
+    }
+    for (const frame of [5, 10, 20, 30, 35]) {
+      const points = result.animations.map((animation) => pointAt(animation, frame));
+      for (let i = 1; i < points.length; i += 1) {
+        const distance = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+        assert.ok(Math.abs(distance - 800 / 48) < 1e-6);
+      }
+    }
+    assert.deepEqual(result.selections, [1]);
+    assert.deepEqual(result.controlStates, [true, false]);
+  }
+  const reduced = await turn(1, true);
+  assert.deepEqual(reduced.animations, []);
+  assert.deepEqual(reduced.selections, [1]);
+  assert.deepEqual(reduced.controlStates, [true, false]);
+});

@@ -1,0 +1,58 @@
+--- a/css/style-modern.css
++++ b/css/style-modern.css
+@@ -12570,7 +12570,8 @@
+ .page-home .card-marquee__stage {
+   display: block;
+   min-height: 0;
+-  padding: clamp(12px, 1.8vw, 22px);
++  max-height: none;
++  padding: clamp(80px, 16vw, 220px) clamp(24px, 5vw, 80px) 22px;
+   overflow: hidden;
+   border-color: rgb(214 169 40 / 78%);
+   background: #173d32;
+@@ -12583,6 +12584,7 @@
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   width: 82%;
++  max-width: 820px;
+   min-height: clamp(480px, 42vw, 620px);
+   margin: 0 auto 100px;
+   overflow: visible;
+@@ -12590,6 +12592,7 @@
+   perspective: 2800px;
+   perspective-origin: center 100%;
+   transform: rotateX(50deg) rotateZ(-20deg);
++  transform-style: preserve-3d;
+ }
+ 
+ .page-home .card-marquee__book::before {
+@@ -12846,6 +12849,7 @@
+   top: 0;
+   bottom: 0;
+   left: 50%;
++  transform: scaleZ(.35);
+   transform-style: preserve-3d;
+   pointer-events: none;
+ }
+@@ -12905,7 +12909,7 @@
+     min-height: 0;
+     margin-right: 0;
+     margin-left: 74px;
+-    padding: 10px;
++    padding: 80px 24px 10px;
+     border-radius: 22px;
+   }
+ 
+@@ -12973,6 +12977,12 @@
+   }
+ }
+ 
++@media (max-width: 340px) {
++  .page-home .card-marquee__book {
++    transform: rotateX(28deg) rotateZ(-20deg) scale(0.6);
++  }
++}
++
+ @media (min-width: 721px) and (max-width: 900px) {
+   .page-home .card-marquee__stage {
+     margin-right: 12px;

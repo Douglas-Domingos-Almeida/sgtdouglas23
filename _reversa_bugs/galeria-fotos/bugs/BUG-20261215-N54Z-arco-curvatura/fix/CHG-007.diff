@@ -1,0 +1,7 @@
+--- a/index.html
++++ b/index.html
+@@ -167,3 +167,3 @@
+     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
+-    <script src="js/main.js?v=20261215-book-parabolic-arc"></script>
++    <script src="js/main.js?v=20261215-book-arch"></script>
+     <script src="js/carteira.js?v=20261212-carteira-master-flip" defer></script>

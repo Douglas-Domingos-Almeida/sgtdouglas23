@@ -1,0 +1,6 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -168,1 +168,1 @@
+-    <script src="js/main.js?v=20261215-curved-photo-book"></script>
++    <script src="js/main.js?v=20261215-book-page-timing"></script>
