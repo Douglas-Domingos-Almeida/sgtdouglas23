@@ -6,7 +6,7 @@
   <meta name="uca-api-base" content="http://127.0.0.1:3000">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../css/style-modern.css?v=20261206-abram-menu">
+  <link rel="stylesheet" href="../css/style-modern.css?v=20261207-athlete-history-flip-v2">
 </head>
 <body>
   <header class="site-header site-header--home site-header--frame-one">
@@ -17,7 +17,7 @@
 
     <div class="site-header__actions">
       <button class="site-header__menu-toggle" type="button" aria-label="Abrir menu de navegação" aria-controls="main-navigation" aria-expanded="false">
-        <img class="site-header__menu-emblem" src="../imagens/uca-menu-emblem.png" alt="">
+        <img class="site-header__menu-emblem" src="../imagens/UCA%20(2).png" alt="">
         <svg class="site-header__menu-glyph site-header__menu-glyph--chevron" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 5 17 12 10 19M17 12H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
 
@@ -1119,7 +1119,7 @@
     </section>
   </main>
 
-  <main class="page-athlete-profile page__view page__view--hidden page" data-view="perfil" aria-hidden="true">
+  <main class="page-athlete-profile page__view page__view--hidden page athlete-profile__flip-scene" data-view="perfil" aria-hidden="true">
     <div class="athlete-profile__card" aria-label="Ranking de atletas">
       <form class="athlete-profile__form" role="search" aria-label="Pesquisa de atletas">
         <div class="athlete-profile__panel" data-panel="filters">
@@ -1193,6 +1193,14 @@
       </section>
     </div>
   </main>
+  <button class="athlete-profile__view-shortcut" type="button" data-history-shortcut hidden>
+    <span>Histórico de</span>
+    <span>Atletas</span>
+  </button>
+  <button class="athlete-profile__view-shortcut" type="button" data-ranking-shortcut hidden>
+    <span>Voltar ao</span>
+    <span>Ranking</span>
+  </button>
 
   <footer class="site-footer">
     <p>UCA Master — Paixão pelo atletismo em todas as fases da vida.</p>

@@ -1,0 +1,28 @@
+diff --git a/_reversa_sdd/addenda/bug-BUG-20261211-GGW6-v001.md b/_reversa_sdd/addenda/bug-BUG-20261211-GGW6-v001.md
+new file mode 100644
+--- /dev/null
++++ b/_reversa_sdd/addenda/bug-BUG-20261211-GGW6-v001.md
+@@ -0,0 +1,23 @@
++# Número de registro da carteira ABRAM
++
++- Bug: BUG-20261211-GGW6.
++- Versão: 001, adendo aditivo e imutável.
++- Veredito: spec-gap, mapeamento ainda não especificado.
++- Complementa o fluxo de consulta do adendo bug-BUG-20261211-VPXS-v001.md.
++- Vigência: a partir de 2026-12-11.
++- Aprovação: usuário escolheu spec-gap e aprovou este adendo na sessão de correção.
++
++## Comportamento especificado
++
++1. Nº Registro corresponde exclusivamente a Associados.BRA do associado consultado.
++2. POST /consulta/cpf e GET /carteira incluem bra como texto cadastrado ou null
++   quando o valor estiver ausente. As restrições de acesso vigentes permanecem.
++3. Arte da carteira e descrição textual acessível apresentam o mesmo BRA,
++   preservando zeros à esquerda e sem gerar um número novo.
++4. BRA ausente ou vazio é apresentado como Não informado. CPF e linha_planilha
++   nunca são usados como substitutos.
++5. Trocar ou encerrar a consulta limpa o registro anterior. Texto longo ajusta-se
++   ao espaço da arte sem truncar sua descrição acessível.
++6. A alteração é de leitura: não modifica schema, BRA nem outros dados do associado.
++
++Evidências: testes e evidence/verification.md na pasta do bug correspondente.

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plano de correção: carteira ABRAM</title>
+  <style>
+    body{margin:0;background:#111a20;color:#e8f0f3;font:16px/1.6 system-ui,sans-serif}
+    main{max-width:1000px;margin:auto;padding:2rem 1rem}a{color:#90d3e2}
+    h1,h2{line-height:1.25}h2{margin-top:2rem}table{border-collapse:collapse;width:100%}
+    th,td{text-align:left;vertical-align:top;padding:.7rem;border-bottom:1px solid #53656e}
+    .table{overflow-x:auto}code{overflow-wrap:anywhere}svg{max-width:100%;height:auto}
+    text{font:16px system-ui,sans-serif;fill:#e8f0f3}a:focus-visible{outline:3px solid #90d3e2}
+  </style>
+</head>
+<body><main>
+  <h1>Plano de correção da consulta local da carteira</h1>
+  <p>#2 · BUG-20261211-VPXS · abram-carteira · 2026-12-11 · high / P1</p>
+  <h2>Defeito e evidências</h2>
+  <p>A interface mostra indisponibilidade ao consultar o CPF cadastrado.
+    O ambiente anterior era temporário e sintético. O comando de desenvolvimento
+    inicia a API de cadastro, mas não a API isolada da carteira. A leitura de
+    metadados confirmou que faltam as seis tabelas auxiliares da carteira no banco
+    real. Estado da causa: supported; falta validar o fluxo completo corrigido.</p>
+  <p><a href="../evidence/reproduction.md">Evidências do diagnóstico</a></p>
+  <h2>Estratégia escolhida</h2>
+  <p>Correção direta usando a API existente, sem duplicar consultas ou criar
+    uma segunda implementação da carteira. Disponibilizar um comando explícito
+    para desenvolvimento local com banco real e uma mensagem de recuperação
+    quando o serviço não estiver acessível. Manter o desenvolvimento atual sem
+    carteira inalterado.</p>
+  <h2>Correction Change Set proposto</h2>
+  <div class="table"><table>
+    <thead><tr><th>CHG</th><th>Tipo</th><th>Artefatos</th><th>Propósito</th></tr></thead>
+    <tbody>
+      <tr><td>001</td><td>test</td><td>scripts/carteira-local-config.test.js; testes focados do inicializador e das mensagens</td><td>Provar a configuração de inicialização e o feedback para API inacessível.</td></tr>
+      <tr><td>002</td><td>code/configuration</td><td>package.json; scripts/dev.js; auxiliares mínimos se necessários; BackEnd/carteira-server.js</td><td>Comando local explícito que coordene a API da carteira com o frontend, origem correta, prontidão, erros e encerramento. Exigir banco definido e nunca aplicar schema automaticamente.</td></tr>
+      <tr><td>003</td><td>code</td><td>js/carteira.js; index.html se necessário para invalidar cache</td><td>Orientação clara ao falhar a conexão local, sem ocultar outros erros nem expor detalhes sensíveis.</td></tr>
+      <tr><td>004</td><td>documentation</td><td>README.md</td><td>Comando, endereço, pré-requisitos e distinção entre MySQL real e dados sintéticos.</td></tr>
+      <tr><td>005</td><td>configuration</td><td>MySQL local: seis tabelas carteira_* do schema existente</td><td>Preparar pré-requisitos somente após aprovação separada, validação de estrutura e backup. Não alterar Associados ou seus registros.</td></tr>
+      <tr><td>006</td><td>specification</td><td>Adendo aditivo em _reversa_sdd/addenda/</td><td>Documentar o fluxo local após decisão humana sobre spec-gap.</td></tr>
+    </tbody>
+  </table></div>
+  <h2>Testes planejados</h2>
+  <ul>
+    <li>Reprodução: falta de coordenação entre inicialização local e API da carteira; mensagem de rede sem instrução de recuperação.</li>
+    <li>Regressão: comando normal preservado; falha de inicialização encerra apenas processos próprios; modo CPF ausente nos builds e recusado em produção.</li>
+    <li>Regressão da API: CPF formatado e sem formatação, ausente e duplicado, limites de tentativas, fotos e autenticação existente.</li>
+    <li>Validação real após autorização: apenas leitura do associado para verificar a consulta, sem imprimir dados pessoais; tabelas auxiliares recebem os contadores e limpezas já previstos pela API.</li>
+  </ul>
+  <h2>Riscos e limites</h2>
+  <p>Risco médio: envolve configuração de processos e preparação do banco real.
+    A aprovação deste plano não autoriza criar tabelas nem executar a limpeza
+    automática no banco. Será solicitada autorização específica antes disso.
+    Não publicar, não liberar CPF em produção, não alterar credenciais, não
+    registrar dados pessoais e não encerrar processos preexistentes.</p>
+  <h2>Grafo do bug</h2>
+  <svg viewBox="0 0 760 115" role="img" aria-label="Bug 2, sem relações com outros bugs">
+    <a href="../bug.md"><rect x="10" y="10" width="730" height="90" rx="8" fill="#24323a" stroke="#f07878" stroke-width="2"></rect>
+      <text x="30" y="45">#2 VPXS: consulta local indisponível</text>
+      <text x="30" y="76">active · awaiting-human · high / P1</text>
+    </a>
+  </svg>
+  <h2>Relações</h2>
+  <p><a href="../bug.md">BUG-20261211-VPXS</a> não tem relações registradas.
+    Não há ordem de correção entre bugs a calcular.</p>
+  <h2>Aprovações seguintes</h2>
+  <ol>
+    <li>Aprovar este plano.</li>
+    <li>Aprovar o diff dos testes e demonstrar a falha.</li>
+    <li>Aprovar os diffs da correção e demonstrar os testes passando.</li>
+    <li>Autorizar preparação/execução no banco real e decidir o adendo da spec.</li>
+  </ol>
+</main></body></html>

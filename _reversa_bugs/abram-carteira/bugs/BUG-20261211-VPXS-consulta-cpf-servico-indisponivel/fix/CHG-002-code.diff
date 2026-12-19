@@ -1,0 +1,133 @@
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -6,1 +6,2 @@
+     "dev": "node scripts/dev.js",
++    "dev:carteira": "node scripts/dev.js --carteira",
+diff --git a/scripts/dev-origin.js b/scripts/dev-origin.js
+--- a/scripts/dev-origin.js
++++ b/scripts/dev-origin.js
+@@ -1,1 +1,3 @@
++import { randomBytes } from 'node:crypto';
++
+ export function getDevOrigin(argumentsList, environment = process.env) {
+@@ -35,1 +37,35 @@
+ }
++
++export function getCarteiraDevEnvironment(argumentsList, environment = process.env) {
++  if (!argumentsList.includes('--carteira')) return null;
++  if (environment.NODE_ENV === 'production') {
++    throw new Error('O modo carteira por CPF é exclusivo do desenvolvimento local.');
++  }
++  if (!/^[A-Za-z0-9_]+$/.test(environment.CARTEIRA_DATABASE || '')) {
++    throw new Error('Defina CARTEIRA_DATABASE explicitamente antes de iniciar a carteira local.');
++  }
++  const origin = getDevOrigin(argumentsList, environment);
++  if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
++    throw new Error('A carteira exige uma origem HTTP local de loopback.');
++  }
++  for (let index = 0; index < argumentsList.length; index += 1) {
++    const argument = argumentsList[index];
++    if (argument === '--host' || argument.startsWith('--host=')) {
++      const host = argument === '--host' ? argumentsList[index + 1] : argument.slice(7);
++      if (!['127.0.0.1', 'localhost'].includes(host)) {
++        throw new Error('A carteira exige um host local de loopback.');
++      }
++    }
++  }
++  if (environment.CARTEIRA_PORT !== undefined && environment.CARTEIRA_PORT !== '3001') {
++    throw new Error('A interface local da carteira exige a porta 3001.');
++  }
++  return {
++    ...environment,
++    CARTEIRA_APP_ORIGIN: origin,
++    CARTEIRA_ALLOW_CPF_ONLY: 'true',
++    CARTEIRA_INSECURE_LOCAL: 'true',
++    CARTEIRA_PORT: '3001',
++    CARTEIRA_SECRET: environment.CARTEIRA_SECRET || randomBytes(32).toString('hex')
++  };
++}
+diff --git a/scripts/dev.js b/scripts/dev.js
+--- a/scripts/dev.js
++++ b/scripts/dev.js
+@@ -4,1 +4,1 @@
+-import { getDevOrigin } from './dev-origin.js';
++import { getDevOrigin, getCarteiraDevEnvironment } from './dev-origin.js';
+@@ -8,1 +8,3 @@
+-const frontendArguments = process.argv.slice(2);
++const argumentsList = process.argv.slice(2);
++const carteiraEnvironment = getCarteiraDevEnvironment(argumentsList);
++const frontendArguments = argumentsList.filter((argument) => argument !== '--carteira');
+@@ -16,1 +18,2 @@
+ let frontend;
++let carteira;
+@@ -29,1 +32,2 @@
+   frontend?.kill();
++  carteira?.kill();
+@@ -50,1 +54,27 @@
++  if (carteiraEnvironment) {
++    carteira = fork(path.join(backendRoot, 'carteira-server.js'), [], {
++      cwd: backendRoot,
++      env: carteiraEnvironment,
++      stdio: ['inherit', 'inherit', 'inherit', 'ipc']
++    });
++    const timeout = setTimeout(() => {
++      reportFailure('a carteira', new Error('A API da carteira nao respondeu em 10 segundos.'));
++    }, 10_000);
++    carteira.once('error', (error) => reportFailure('a carteira', error));
++    carteira.once('exit', (code) => {
++      clearTimeout(timeout);
++      if (!stopping) {
++        console.error('A API da carteira foi encerrada. Verifique a configuracao e as tabelas auxiliares.');
++        stop(code || 1);
++      }
++    });
++    carteira.once('message', (message) => {
++      if (message !== 'ready' || stopping) return;
++      clearTimeout(timeout);
++      startFrontend();
++    });
++  } else startFrontend();
++});
++
++function startFrontend() {
+   if (!frontendArguments.some((argument) => argument === '--host' || argument.startsWith('--host='))) {
+@@ -61,1 +91,7 @@
+-  ], { cwd: root, stdio: 'inherit' });
++  ], {
++    cwd: root,
++    stdio: 'inherit',
++    env: carteiraEnvironment
++      ? { ...environment, UCA_CARTEIRA_LOCAL_API: 'true', UCA_CARTEIRA_LOCAL_CPF_ONLY: 'true' }
++      : process.env
++  });
+@@ -64,1 +100,1 @@
+-});
++}
+diff --git a/BackEnd/carteira-server.js b/BackEnd/carteira-server.js
+--- a/BackEnd/carteira-server.js
++++ b/BackEnd/carteira-server.js
+@@ -97,1 +97,3 @@
+-  main().catch((error) => {
++  main().then(() => {
++    if (process.send) process.send('ready');
++  }).catch((error) => {
+@@ -100,1 +102,3 @@
+-    } else {
++    } else if (error.code === 'ER_NO_SUCH_TABLE') {
++      console.error('Faltam tabelas da carteira. Prepare carteira-schema.sql no banco autorizado antes de iniciar.');
++    } else {
+diff --git a/js/carteira.js b/js/carteira.js
+--- a/js/carteira.js
++++ b/js/carteira.js
+@@ -153,1 +153,4 @@
+     if (error.status === 429) return 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.';
++    if (localCpfOnly && action === 'cpf' && error.name === 'TypeError') {
++      return 'Não foi possível conectar à API local da carteira na porta 3001. Inicie npm run dev:carteira com o banco configurado e use o endereço exibido no terminal.';
++    }
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -172,1 +172,1 @@
+-    <script src="js/carteira.js?v=20261211-carteira-local-cpf" defer></script>
++    <script src="js/carteira.js?v=20261211-carteira-local-servico" defer></script>

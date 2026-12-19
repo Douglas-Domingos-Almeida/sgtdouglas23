@@ -1,0 +1,38 @@
+diff --git a/BackEnd/carteira-api.js b/BackEnd/carteira-api.js
+--- a/BackEnd/carteira-api.js
++++ b/BackEnd/carteira-api.js
+@@ -538,1 +538,1 @@
+-    return { nome: row.Nome, cpf, nascimento: row['D. NASC'], uf: row.UF, foto: cardPhoto(row.foto) };
++    return { nome: row.Nome, cpf, nascimento: row['D. NASC'], uf: row.UF, bra: row.BRA ?? null, foto: cardPhoto(row.foto) };
+@@ -549,1 +549,1 @@
+-      "SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto` FROM `Associados` WHERE REPLACE(REPLACE(`CPF`, '.', ''), '-', '') = ? LIMIT 2",
++      "SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto`, `BRA` FROM `Associados` WHERE REPLACE(REPLACE(`CPF`, '.', ''), '-', '') = ? LIMIT 2",
+@@ -562,1 +562,1 @@
+-      'SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto` FROM `Associados` WHERE `linha_planilha` = ?',
++      'SELECT `Nome`, `CPF`, `D. NASC`, `UF`, `foto`, `BRA` FROM `Associados` WHERE `linha_planilha` = ?',
+diff --git a/js/carteira.js b/js/carteira.js
+--- a/js/carteira.js
++++ b/js/carteira.js
+@@ -35,1 +35,2 @@
+-    uf: [document.getElementById('abram-card-state'), document.getElementById('abram-detail-state'), 520]
++    uf: [document.getElementById('abram-card-state'), document.getElementById('abram-detail-state'), 520],
++    bra: [document.getElementById('abram-card-bra'), document.getElementById('abram-detail-bra'), 520]
+@@ -199,1 +200,2 @@
+       || (data.uf !== null && typeof data.uf !== 'string')
++      || (data.bra !== undefined && data.bra !== null && typeof data.bra !== 'string')
+@@ -209,1 +211,2 @@
+-      uf: data.uf || 'Não informado'
++      uf: data.uf || 'Não informado',
++      bra: data.bra || 'Não informado'
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -172,1 +172,1 @@
+-    <script src="js/carteira.js?v=20261211-carteira-local-servico" defer></script>
++    <script src="js/carteira.js?v=20261211-carteira-registro-bra" defer></script>
+@@ -1637,1 +1637,2 @@
+                 <text id="abram-card-state" x="85" y="727"></text>
++                <text id="abram-card-bra" x="85" y="882"></text>
+@@ -1666,1 +1667,2 @@
+           <div><dt>Estado</dt><dd id="abram-detail-state"></dd></div>
++          <div><dt>Nº Registro (BRA)</dt><dd id="abram-detail-bra"></dd></div>

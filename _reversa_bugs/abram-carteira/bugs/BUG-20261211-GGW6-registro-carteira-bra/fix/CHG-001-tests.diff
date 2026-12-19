@@ -1,0 +1,61 @@
+diff --git a/BackEnd/test/carteira-local.test.js b/BackEnd/test/carteira-local.test.js
+--- a/BackEnd/test/carteira-local.test.js
++++ b/BackEnd/test/carteira-local.test.js
+@@ -22,1 +22,1 @@
+-  { CPF: '000.000.001-91', Nome: 'Pessoa Sintética', 'D. NASC': '01/01/2000', UF: 'SC', foto: image },
++  { BRA: 'BRA 0007', CPF: '000.000.001-91', Nome: 'Pessoa Sintética', 'D. NASC': '01/01/2000', UF: 'SC', foto: image },
+@@ -74,1 +74,2 @@
+   assert.equal(result.body.cpf, '00000000191');
++  assert.equal(result.body.bra, 'BRA 0007');
+@@ -168,1 +169,2 @@
+     assert.equal(empty.body.foto, null);
++    assert.equal(empty.body.bra, null);
+@@ -377,1 +379,2 @@
+     assert.equal(card.body.cpf, '00000000191');
++    assert.equal(card.body.bra, 'BRA 0100');
+diff --git a/scripts/carteira-feedback.test.js b/scripts/carteira-feedback.test.js
+--- a/scripts/carteira-feedback.test.js
++++ b/scripts/carteira-feedback.test.js
+@@ -29,0 +30,42 @@
++
++test('card registration displays BRA, handles absent values and clears the previous registration', async () => {
++  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
++  const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, {
++    textContent: '',
++    attributes: new Map(),
++    setAttribute(name, value) { this.attributes.set(name, value); },
++    removeAttribute(name) { this.attributes.delete(name); },
++    getComputedTextLength() { return this.textContent.length * 40; },
++    focus() {}
++  }]));
++  assert.ok(elements.has('abram-card-bra'), 'The card artwork needs a dynamic registration field');
++  assert.ok(elements.has('abram-detail-bra'), 'The registration needs an accessible text equivalent');
++  const fields = source.slice(source.indexOf('const fields = {'), source.indexOf('  let pending = null;'));
++  const clear = source.slice(source.indexOf('function clearCard()'), source.indexOf('  function reset()'));
++  const render = source.slice(source.indexOf('function setCard(data)'), source.indexOf('  async function loadCard()'));
++  const { setCard, clearCard } = vm.runInNewContext(`${fields}\n${clear}\n${render}\n({ setCard, clearCard })`, {
++    document: { getElementById: (id) => elements.get(id) },
++    photo: elements.get('abram-card-photo'),
++    photoStatus: elements.get('abram-photo-status'),
++    showStage() {},
++    setStatus() {}
++  });
++  const card = { nome: 'Pessoa de Teste', cpf: '00000000191', nascimento: null, uf: null, foto: null };
++  setCard({ ...card, bra: 'BRA 0007' });
++  assert.equal(elements.get('abram-card-bra').textContent, 'BRA 0007');
++  assert.equal(elements.get('abram-detail-bra').textContent, 'BRA 0007');
++  const longBra = `BRA ${'0'.repeat(90)}`;
++  setCard({ ...card, bra: longBra });
++  assert.equal(elements.get('abram-detail-bra').textContent, longBra);
++  assert.equal(elements.get('abram-card-bra').attributes.get('textLength'), '520');
++  setCard({ ...card, bra: null });
++  assert.equal(elements.get('abram-card-bra').textContent, 'Não informado');
++  assert.equal(elements.get('abram-detail-bra').textContent, 'Não informado');
++  setCard(card);
++  assert.equal(elements.get('abram-detail-bra').textContent, 'Não informado');
++  assert.throws(() => setCard({ ...card, bra: 7 }), /invalid response/);
++  clearCard();
++  assert.equal(elements.get('abram-card-bra').textContent, '');
++  assert.equal(elements.get('abram-detail-bra').textContent, '');
++  assert.equal(elements.get('abram-card-bra').attributes.has('textLength'), false);
++});

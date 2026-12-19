@@ -36,6 +36,22 @@ function initTestimonialActions() {
   if (!section) return;
 
   const grid = section.querySelector('.testimonials-grid');
+  const carousel = section.querySelector('[data-testimonial-carousel]');
+  const stage = section.querySelector('[data-testimonial-stage]');
+  const backgroundLayers = Array.from(stage?.querySelectorAll('[data-testimonial-background]') || []);
+  const featuredCopy = stage?.querySelector('[data-testimonial-copy]');
+  const featuredTitle = stage?.querySelector('[data-testimonial-featured-title]');
+  const featuredQuote = stage?.querySelector('[data-testimonial-featured-quote]');
+  const featuredAuthor = stage?.querySelector('[data-testimonial-featured-author]');
+  const featuredDate = stage?.querySelector('[data-testimonial-featured-date]');
+  const featuredLink = stage?.querySelector('[data-testimonial-featured-link]');
+  const carouselStatus = stage?.querySelector('[data-testimonial-carousel-status]');
+  const carouselControls = stage?.querySelector('[data-testimonial-controls]');
+  const previousButton = stage?.querySelector('[data-testimonial-previous]');
+  const nextButton = stage?.querySelector('[data-testimonial-next]');
+  const toggleButton = stage?.querySelector('[data-testimonial-toggle]');
+  const positionLabel = stage?.querySelector('[data-testimonial-position]');
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const dialog = section.querySelector('.testimonial-editor');
   const form = dialog.querySelector('form');
   const title = dialog.querySelector('h2');
@@ -56,6 +72,271 @@ function initTestimonialActions() {
   let apiReady = false;
   let fallbackCard = null;
   let fallbackVisible = false;
+  let featuredCard = null;
+  let activeBackgroundIndex = Math.max(0, backgroundLayers.findIndex((layer) => layer.classList.contains('is-active')));
+  let carouselRequest = 0;
+  let carouselAnimations = [];
+  let movingElement = null;
+  let movingCard = null;
+  let autoplayTimer = 0;
+  let manuallyPaused = false;
+  let pointerInsideCarousel = false;
+  let focusInsideCarousel = false;
+  let carouselInView = typeof IntersectionObserver !== 'function';
+
+  function getVisibleTestimonials() {
+    return [...grid.querySelectorAll('.testimonial-card')].filter((card) =>
+      !card.hidden && (Boolean(card.dataset.testimonialId) || (fallbackVisible && card === fallbackCard))
+    );
+  }
+
+  function clearCarouselMotion() {
+    carouselAnimations.forEach((animation) => animation.cancel());
+    carouselAnimations = [];
+    movingElement?.remove();
+    movingElement = null;
+    movingCard?.classList.remove('is-in-motion');
+    movingCard = null;
+    stage?.classList.remove('is-changing', 'is-resetting');
+  }
+
+  function ensureCarouselImage(image) {
+    if (!image) return Promise.reject(new Error('A imagem do depoimento não foi encontrada.'));
+
+    const loaded = image.complete
+      ? Promise.resolve()
+      : new Promise((resolve, reject) => {
+        const onLoad = () => {
+          image.removeEventListener('error', onError);
+          resolve();
+        };
+        const onError = () => {
+          image.removeEventListener('load', onLoad);
+          reject(new Error('Falha ao carregar a imagem do depoimento.'));
+        };
+        image.addEventListener('load', onLoad, { once: true });
+        image.addEventListener('error', onError, { once: true });
+      });
+
+    return loaded.then(() => {
+      if (image.naturalWidth === 0) {
+        throw new Error('Falha ao carregar a imagem do depoimento.');
+      }
+      return typeof image.decode === 'function' ? image.decode() : undefined;
+    });
+  }
+
+  function renderFeaturedTestimonial(card, cards) {
+    if (!card || !featuredCopy) return;
+
+    const subject = card.querySelector('.testimonial-card__name span')?.textContent.trim() || 'Depoimento de atleta';
+    const viewLink = card.querySelector('.testimonial-card__view');
+    featuredTitle.textContent = subject;
+    featuredQuote.textContent = card.querySelector('.testimonial-card__quote p')?.textContent.trim() || '';
+    featuredAuthor.textContent = card.querySelector('.testimonial-card__author')?.textContent.trim() || '';
+    featuredDate.textContent = card.querySelector('.testimonial-card__date')?.textContent.trim() || '';
+    featuredLink.href = viewLink?.href || '#depoimentos';
+    featuredLink.hidden = !card.dataset.testimonialId || !viewLink || viewLink.hidden;
+    featuredCopy.hidden = false;
+    carouselStatus.hidden = true;
+
+    const currentIndex = cards.indexOf(card);
+    positionLabel.textContent = `${currentIndex + 1} de ${cards.length}`;
+    cards.forEach((item) => {
+      const selected = item === card;
+      const selectButton = item.querySelector('[data-testimonial-select]');
+      item.classList.toggle('is-current', selected);
+      if (selectButton) {
+        selectButton.setAttribute('aria-pressed', String(selected));
+        selectButton.textContent = selected ? 'Em destaque' : 'Destacar';
+        selectButton.setAttribute(
+          'aria-label',
+          `${selected ? 'Depoimento em destaque' : 'Destacar depoimento'}: ${item.querySelector('.testimonial-card__name span')?.textContent.trim() || 'Atleta UCA Master'}`
+        );
+      }
+    });
+
+    const hasMultiple = cards.length > 1;
+    carouselControls.hidden = !hasMultiple;
+    previousButton.disabled = !hasMultiple;
+    nextButton.disabled = !hasMultiple;
+    toggleButton.hidden = !hasMultiple || motionPreference.matches;
+    toggleButton.textContent = manuallyPaused ? 'Retomar rotação' : 'Pausar rotação';
+    toggleButton.setAttribute('aria-pressed', String(manuallyPaused));
+  }
+
+  function scheduleTestimonialRotation() {
+    window.clearTimeout(autoplayTimer);
+    autoplayTimer = 0;
+    const cards = getVisibleTestimonials();
+    if (
+      cards.length < 2
+      || !featuredCard
+      || manuallyPaused
+      || pointerInsideCarousel
+      || focusInsideCarousel
+      || document.hidden
+      || !carouselInView
+      || motionPreference.matches
+    ) return;
+
+    autoplayTimer = window.setTimeout(() => {
+      const visibleCards = getVisibleTestimonials();
+      if (visibleCards.length < 2) return;
+      const currentIndex = visibleCards.indexOf(featuredCard);
+      const nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % visibleCards.length;
+      selectTestimonialCard(visibleCards[nextIndex], true);
+    }, 9000);
+  }
+
+  async function selectTestimonialCard(card, animate = true) {
+    const cards = getVisibleTestimonials();
+    if (!carousel || !stage || !cards.includes(card)) return;
+
+    const previousCard = featuredCard;
+    const image = card.querySelector('.testimonial-card__portrait');
+    const source = image?.currentSrc || image?.src;
+    const requestId = ++carouselRequest;
+    window.clearTimeout(autoplayTimer);
+    autoplayTimer = 0;
+    clearCarouselMotion();
+    if (!image || !source || backgroundLayers.length < 2) {
+      carouselStatus.hidden = false;
+      carouselStatus.textContent = 'Não foi possível exibir este depoimento porque a foto não está disponível.';
+      console.error('Não foi possível iniciar o carrossel de depoimentos: imagem ou camada visual ausente.');
+      return;
+    }
+
+    featuredCard = card;
+    try {
+      const nextBackgroundIndex = activeBackgroundIndex === 0 ? 1 : 0;
+      const nextBackground = backgroundLayers[nextBackgroundIndex];
+      const activeBackground = backgroundLayers[activeBackgroundIndex];
+      const activeSource = activeBackground?.currentSrc || activeBackground?.src;
+      const sameImage = activeSource === source;
+
+      if (!sameImage) {
+        nextBackground.src = source;
+        await ensureCarouselImage(nextBackground);
+        if (requestId !== carouselRequest) return;
+
+        const stageRect = stage.getBoundingClientRect();
+        const imageRect = image.getBoundingClientRect();
+        const canAnimate = animate
+          && previousCard
+          && previousCard !== card
+          && !motionPreference.matches
+          && imageRect.width > 0
+          && imageRect.height > 0
+          && stageRect.width > 0
+          && stageRect.height > 0
+          && imageRect.right > stageRect.left
+          && imageRect.left < stageRect.right
+          && imageRect.bottom > stageRect.top
+          && imageRect.top < stageRect.bottom;
+
+        if (canAnimate) {
+          const move = document.createElement('div');
+          move.className = 'testimonials-carousel__zoom-transition';
+          move.setAttribute('aria-hidden', 'true');
+          move.style.left = `${imageRect.left - stageRect.left - stage.clientLeft}px`;
+          move.style.top = `${imageRect.top - stageRect.top - stage.clientTop}px`;
+          move.style.width = `${imageRect.width}px`;
+          move.style.height = `${imageRect.height}px`;
+          move.style.borderRadius = window.getComputedStyle(image).borderRadius;
+
+          const movingImage = document.createElement('img');
+          movingImage.src = source;
+          movingImage.alt = '';
+          movingImage.draggable = false;
+          const shade = document.createElement('span');
+          shade.className = 'testimonials-carousel__zoom-shade';
+          move.append(movingImage, shade);
+          stage.insertBefore(move, stage.querySelector('.testimonials-carousel__scrim'));
+          movingElement = move;
+          movingCard = card;
+          card.classList.add('is-in-motion');
+          stage.classList.add('is-changing');
+
+          const animationOptions = { duration: 1000, easing: 'ease-in-out', fill: 'forwards' };
+          const flight = move.animate([
+            {
+              left: move.style.left,
+              top: move.style.top,
+              width: move.style.width,
+              height: move.style.height,
+              borderRadius: move.style.borderRadius
+            },
+            { left: '0px', top: '0px', width: `${stage.clientWidth}px`, height: `${stage.clientHeight}px`, borderRadius: '0px' }
+          ], animationOptions);
+          const shadeAnimation = shade.animate([{ opacity: 0 }, { opacity: 1 }], animationOptions);
+          carouselAnimations = [flight, shadeAnimation];
+          await flight.finished;
+          if (requestId !== carouselRequest) return;
+        }
+
+        if (motionPreference.matches) {
+          stage.classList.add('is-resetting');
+          nextBackground.classList.add('is-active');
+          activeBackground?.classList.remove('is-active');
+          activeBackgroundIndex = nextBackgroundIndex;
+          void stage.offsetWidth;
+          stage.classList.remove('is-resetting');
+        } else {
+          nextBackground.classList.add('is-active');
+          await new Promise((resolve) => window.setTimeout(resolve, 520));
+          if (requestId !== carouselRequest) return;
+          activeBackground?.classList.remove('is-active');
+          activeBackgroundIndex = nextBackgroundIndex;
+        }
+      }
+
+      if (requestId !== carouselRequest) return;
+      clearCarouselMotion();
+      renderFeaturedTestimonial(card, getVisibleTestimonials());
+      scheduleTestimonialRotation();
+    } catch (error) {
+      if (requestId !== carouselRequest) return;
+      clearCarouselMotion();
+      featuredCard = previousCard && getVisibleTestimonials().includes(previousCard) ? previousCard : null;
+      if (featuredCard) renderFeaturedTestimonial(featuredCard, getVisibleTestimonials());
+      carouselStatus.hidden = false;
+      carouselStatus.textContent = 'Não foi possível carregar a foto deste depoimento. Tente selecionar outro.';
+      console.error('Não foi possível atualizar o carrossel de depoimentos.', error);
+    }
+  }
+
+  function syncTestimonialCarousel() {
+    if (!carousel || !stage) return;
+    const cards = getVisibleTestimonials();
+    if (!cards.length) {
+      window.clearTimeout(autoplayTimer);
+      autoplayTimer = 0;
+      featuredCard = null;
+      featuredCopy.hidden = true;
+      carouselControls.hidden = true;
+      grid.hidden = true;
+      const hasSearch = Boolean(searchInput?.value.trim());
+      carousel.hidden = hasSearch;
+      if (!hasSearch) {
+        carouselStatus.hidden = false;
+        carouselStatus.textContent = apiReady ? 'Ainda não há depoimentos disponíveis.' : 'Carregando depoimentos...';
+      } else {
+        carouselStatus.hidden = true;
+      }
+      return;
+    }
+
+    carousel.hidden = false;
+    grid.hidden = false;
+    const selectedCard = cards.includes(featuredCard) ? featuredCard : cards[0];
+    if (selectedCard !== featuredCard) {
+      selectTestimonialCard(selectedCard, false);
+      return;
+    }
+    renderFeaturedTestimonial(selectedCard, cards);
+    scheduleTestimonialRotation();
+  }
 
   function searchableText(testimonial) {
     return [
@@ -86,13 +367,12 @@ function initTestimonialActions() {
     searchClear.disabled = !searchInput.value.trim();
     if (!terms.length) {
       searchStatus.textContent = '';
-      return;
-    }
-    if (visibleCount === 0) {
+    } else if (visibleCount === 0) {
       searchStatus.textContent = `Nenhum depoimento encontrado para "${searchInput.value.trim()}".`;
-      return;
+    } else {
+      searchStatus.textContent = `${visibleCount} ${visibleCount === 1 ? 'depoimento encontrado' : 'depoimentos encontrados'}.`;
     }
-    searchStatus.textContent = `${visibleCount} ${visibleCount === 1 ? 'depoimento encontrado' : 'depoimentos encontrados'}.`;
+    syncTestimonialCarousel();
   }
 
   searchForm?.addEventListener('submit', (event) => {
@@ -111,6 +391,16 @@ function initTestimonialActions() {
   applyTestimonialSearch();
 
   function setCardActions(card, index) {
+    const selectButton = document.createElement('button');
+    selectButton.type = 'button';
+    selectButton.className = 'testimonial-card__select';
+    selectButton.dataset.testimonialSelect = '';
+    selectButton.setAttribute('aria-pressed', 'false');
+    selectButton.setAttribute('aria-label', `Destacar depoimento ${index + 1}`);
+    selectButton.textContent = 'Destacar';
+    selectButton.hidden = true;
+    card.querySelector('.testimonial-card__award').append(selectButton);
+
     const actions = document.createElement('div');
     actions.className = 'testimonial-card__actions';
     actions.hidden = true;
@@ -131,6 +421,61 @@ function initTestimonialActions() {
   }
 
   grid.querySelectorAll('.testimonial-card').forEach(setCardActions);
+  grid.addEventListener('click', (event) => {
+    const selectButton = event.target.closest('[data-testimonial-select]');
+    if (!selectButton) return;
+    selectTestimonialCard(selectButton.closest('.testimonial-card'), true);
+  });
+  previousButton?.addEventListener('click', () => {
+    const cards = getVisibleTestimonials();
+    const index = cards.indexOf(featuredCard);
+    if (cards.length > 1) selectTestimonialCard(cards[(index - 1 + cards.length) % cards.length], true);
+  });
+  nextButton?.addEventListener('click', () => {
+    const cards = getVisibleTestimonials();
+    const index = cards.indexOf(featuredCard);
+    if (cards.length > 1) selectTestimonialCard(cards[(index + 1) % cards.length], true);
+  });
+  toggleButton?.addEventListener('click', () => {
+    manuallyPaused = !manuallyPaused;
+    scheduleTestimonialRotation();
+    renderFeaturedTestimonial(featuredCard, getVisibleTestimonials());
+  });
+  stage?.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    pointerInsideCarousel = true;
+    scheduleTestimonialRotation();
+  });
+  stage?.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    pointerInsideCarousel = false;
+    scheduleTestimonialRotation();
+  });
+  stage?.addEventListener('focusin', () => {
+    focusInsideCarousel = true;
+    scheduleTestimonialRotation();
+  });
+  stage?.addEventListener('focusout', (event) => {
+    if (stage.contains(event.relatedTarget)) return;
+    focusInsideCarousel = false;
+    scheduleTestimonialRotation();
+  });
+  document.addEventListener('visibilitychange', scheduleTestimonialRotation);
+  motionPreference.addEventListener('change', () => {
+    if (motionPreference.matches) {
+      carouselRequest += 1;
+      clearCarouselMotion();
+      syncTestimonialCarousel();
+    }
+    scheduleTestimonialRotation();
+  });
+  if (typeof IntersectionObserver === 'function' && stage) {
+    const observer = new IntersectionObserver((entries) => {
+      carouselInView = entries.some((entry) => entry.isIntersecting);
+      scheduleTestimonialRotation();
+    }, { threshold: 0.01 });
+    observer.observe(stage);
+  }
   window.addEventListener('uca-admin-auth-change', () => {
     grid.querySelectorAll('.testimonial-card').forEach((card) => {
       const actions = card.querySelector('.testimonial-card__actions');
@@ -173,6 +518,9 @@ function initTestimonialActions() {
     card.querySelector('.testimonial-card__date').textContent =
       `Publicado em ${formatPublicationDate(testimonial.publicationDate)}`;
     card.querySelector('.testimonial-card__quote p').textContent = testimonial.quote;
+    const selectButton = card.querySelector('[data-testimonial-select]');
+    selectButton.hidden = false;
+    selectButton.setAttribute('aria-label', `Destacar depoimento: ${testimonial.subject}`);
     card.querySelector('.testimonial-card__actions').hidden = !window.UcaAdminAuth?.isAuthenticated();
     card.dataset.searchText = searchableText(testimonial);
     applyTestimonialSearch();
@@ -190,6 +538,7 @@ function initTestimonialActions() {
     card.querySelector('.testimonial-card__author').textContent = 'Atletismo Master';
     card.querySelector('.testimonial-card__date').textContent = '';
     card.querySelector('.testimonial-card__quote p').textContent = 'Depoimento em breve.';
+    card.querySelector('[data-testimonial-select]').hidden = true;
     card.querySelector('.testimonial-card__actions').hidden = true;
     delete card.dataset.searchText;
     applyTestimonialSearch();
@@ -377,6 +726,7 @@ function initTestimonialActions() {
         renderCard(getEmptyCard(), testimonial);
       });
       apiReady = true;
+      applyTestimonialSearch();
     })
     .catch((error) => {
       status.textContent = `Não foi possível carregar os depoimentos. Inicie o backend e recarregue a página. ${error.message}`;
@@ -547,30 +897,55 @@ function initAthleteSearch(form) {
   const historyContent = document.getElementById('athlete-history-content');
   const historyMarkModeButtons = form.parentElement.querySelectorAll('[data-history-mark-mode]');
   const historyDownloadButton = document.getElementById('history-download-pdf');
+  const historyShortcut = document.querySelector('[data-history-shortcut]');
+  const rankingShortcut = document.querySelector('[data-ranking-shortcut]');
 
-  if (!results || !status || !complementPanel || !complementStatus || !complementContent || !filterPanel || !rankingPanel || !historyPanel || !historySearch || !historyOptions || !historyToggle || !historyStatus || !historyContent || !  historyDownloadButton) return;
+  if (!results || !status || !complementPanel || !complementStatus || !complementContent || !filterPanel || !rankingPanel || !historyPanel || !historySearch || !historyOptions || !historyToggle || !historyStatus || !historyContent || !historyDownloadButton || !historyShortcut || !rankingShortcut) return;
 
   const controls = athleteFilterFields.map((field) => ({
     ...field,
     element: document.getElementById(field.id)
   }));
-  let activeView = 'ranking';
+  const initialHash = window.location.hash.slice(1);
+  let activeView = initialHash === 'resultado-historico'
+    ? 'history'
+    : initialHash === 'resultado-complemento' ? 'complement' : 'ranking';
   let rankingMarkMode = null;
   let marksChosen = false;
   let historyMarkMode = 'best';
+  let shortcutFocusPending = false;
   let filterRequest;
   let resultsRequest;
   const profileCard = form.parentElement;
-  const complementBack = document.createElement('div');
-  const historyAnchor = document.createComment('history-panel');
-  historyPanel.before(historyAnchor);
-  complementBack.className = 'complemento-card-back';
-  profileCard.append(complementBack);
-  profileCard.classList.add('complemento-card-inner');
+  const historyCardBack = document.createElement('div');
+  historyCardBack.className = 'athlete-profile__flip-back';
+  profileCard.append(historyCardBack);
+  historyCardBack.append(historyPanel);
+  profileCard.classList.add('athlete-profile__flip-card');
+  profileCard.parentElement.classList.add('athlete-profile__flip-scene');
+  profileCard.parentElement.classList.toggle('is-flipped', activeView === 'history');
+
+  function updateCardFaceAccessibility() {
+    const showingHistory = activeView === 'history'
+      || (activeView === 'complement' && profileCard.parentElement.classList.contains('is-flipped'));
+    const rankingFaceHidden = activeView !== 'ranking';
+    const complementFaceHidden = activeView !== 'complement' || showingHistory;
+
+    form.inert = showingHistory;
+    form.setAttribute('aria-hidden', String(showingHistory));
+    rankingPanel.inert = rankingFaceHidden;
+    rankingPanel.setAttribute('aria-hidden', String(rankingFaceHidden));
+    complementPanel.inert = complementFaceHidden;
+    complementPanel.setAttribute('aria-hidden', String(complementFaceHidden));
+    historyPanel.inert = !showingHistory;
+    historyPanel.setAttribute('aria-hidden', String(!showingHistory));
+  }
+
   profileCard.parentElement.addEventListener('dblclick', (event) => {
     if (activeView !== 'complement' || event.target.closest('select, button, input, a, [role="option"]')) return;
     window.getSelection()?.removeAllRanges();
     profileCard.parentElement.classList.toggle('is-flipped');
+    updateCardFaceAccessibility();
   });
   let historyRequest;
   let historySearchRequest;
@@ -583,10 +958,12 @@ function initAthleteSearch(form) {
 
   function showError(error) {
     if (error.name === 'AbortError') return;
-    const targetStatus = activeView === 'history'
+    const showingHistoryBack = activeView === 'complement'
+      && profileCard.parentElement.classList.contains('is-flipped');
+    const targetStatus = activeView === 'history' || showingHistoryBack
       ? historyStatus
       : activeView === 'complement' ? complementStatus : status;
-    const targetContent = activeView === 'history'
+    const targetContent = activeView === 'history' || showingHistoryBack
       ? historyContent
       : activeView === 'complement' ? complementContent : results;
     targetStatus.textContent = `Não foi possível consultar os registros de atletas. ${error.message}`;
@@ -609,7 +986,7 @@ function initAthleteSearch(form) {
       button.classList.toggle('button--secondary', !isActive);
     });
 
-    const filtersActive = nextView === 'ranking' || nextView === 'complement';
+    const filtersActive = nextView === 'ranking' || nextView === 'history' || nextView === 'complement';
     filterPanel.classList.toggle('athlete-profile__panel--hidden', !filtersActive);
     filterPanel.hidden = !filtersActive;
 
@@ -620,15 +997,29 @@ function initAthleteSearch(form) {
     const showComplement = nextView === 'complement' && resultsVisible();
     complementPanel.classList.toggle('athlete-profile__panel--hidden', !showComplement);
     complementPanel.hidden = !showComplement;
-    profileCard.parentElement.classList.toggle('complemento-card', nextView === 'complement');
-    if (nextView !== 'complement') profileCard.parentElement.classList.remove('is-flipped');
+    const canFlipCard = nextView === 'ranking' || nextView === 'history' || nextView === 'complement';
+    profileCard.parentElement.classList.toggle('athlete-profile__flip-scene', canFlipCard);
+    profileCard.parentElement.classList.toggle('is-flipped', nextView === 'history');
+    historyCardBack.append(historyPanel);
+    historyPanel.classList.remove('athlete-profile__panel--hidden');
+    historyPanel.hidden = false;
+    historyShortcut.hidden = nextView !== 'ranking';
+    rankingShortcut.hidden = nextView !== 'history';
+    updateCardFaceAccessibility();
 
-    const historyActive = nextView === 'history' || nextView === 'complement';
-    if (nextView === 'complement') complementBack.append(historyPanel);
-    else historyAnchor.after(historyPanel);
-    historyPanel.classList.toggle('athlete-profile__panel--hidden', !historyActive);
-    historyPanel.hidden = !historyActive;
+    const hadShortcutFocus = shortcutFocusPending
+      || document.activeElement === historyShortcut
+      || document.activeElement === rankingShortcut;
+    if (hadShortcutFocus) {
+      const nextShortcut = nextView === 'history'
+        ? rankingShortcut
+        : nextView === 'ranking' ? historyShortcut : null;
+      nextShortcut?.focus({ preventScroll: true });
+    }
+    shortcutFocusPending = false;
   }
+
+  setActiveView(activeView);
 
   function buildQuery({ type = 'geral', excludeKey = '', extra = {} } = {}) {
     const query = new URLSearchParams({ filter: 'brasil', type });
@@ -1100,6 +1491,16 @@ function initAthleteSearch(form) {
       setActiveView(activeView);
       loadActiveView();
     });
+  });
+
+  historyShortcut.addEventListener('click', () => {
+    shortcutFocusPending = true;
+    window.location.hash = 'resultado-historico';
+  });
+
+  rankingShortcut.addEventListener('click', () => {
+    shortcutFocusPending = true;
+    window.location.hash = 'resultado-ranking';
   });
 
   historyMarkModeButtons.forEach((button) => {
@@ -2441,7 +2842,7 @@ function initGalleryCarousel() {
     }
     if (highlightButton) {
       highlightButton.disabled = isTurning;
-      highlightButton.hidden = !hasPhotos || isTurning;
+      highlightButton.hidden = !hasPhotos;
     }
   }
 
@@ -3823,6 +4224,11 @@ document.addEventListener('DOMContentLoaded', () => {
       view.setAttribute('aria-hidden', String(!isCurrent));
       view.inert = !isCurrent;
     });
+    if (activeView.dataset.view !== 'perfil') {
+      document.querySelectorAll('.athlete-profile__view-shortcut').forEach((button) => {
+        button.hidden = true;
+      });
+    }
   }
 
   function handleRoute() {

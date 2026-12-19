@@ -377,3 +377,33 @@ test('a virada acompanha a duração da referência nos dois sentidos e respeita
   assert.deepEqual(reduced.selections, [1]);
   assert.deepEqual(reduced.controlStates, [true, false]);
 });
+
+test('preserva o espaço do destaque durante a virada', () => {
+  const start = source.indexOf('  function updateBookControls()');
+  const end = source.indexOf('  function pauseHold()', start);
+  assert.ok(start >= 0 && end > start);
+  const cards = [];
+  const highlightButton = {};
+  const controls = vm.runInNewContext(`(() => {
+    let isTurning = false, currentIndex = 0;
+    ${source.slice(start, end)}
+    return { updateBookControls, setTurning: (value) => { isTurning = value; } };
+  })()`, {
+    cards, highlightButton, book: {}, pageControls: {},
+    previousButton: {}, nextButton: {}, pagePosition: {}
+  });
+  controls.updateBookControls();
+  assert.equal(highlightButton.hidden, true);
+  cards.push({}, {});
+  controls.updateBookControls();
+  assert.equal(highlightButton.hidden, false);
+  assert.equal(highlightButton.disabled, false);
+  controls.setTurning(true);
+  controls.updateBookControls();
+  assert.equal(highlightButton.hidden, false);
+  assert.equal(highlightButton.disabled, true);
+  controls.setTurning(false);
+  controls.updateBookControls();
+  assert.equal(highlightButton.hidden, false);
+  assert.equal(highlightButton.disabled, false);
+});

@@ -1,0 +1,5 @@
+--- a/index.html
++++ b/index.html
+@@
+-    <script src="js/main.js?v=20261215-book-arch-first"></script>
++    <script src="js/main.js?v=20261216-book-stable-layout"></script>

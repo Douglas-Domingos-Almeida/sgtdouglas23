@@ -1,0 +1,20 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -121,5 +121,16 @@ Se precisar usar outra porta do Vite, informe-a no mesmo comando, por exemplo
+ `npm run dev -- --port 5174`; a origem autorizada da API será ajustada para essa porta.
+ Para um host diferente de `127.0.0.1`, configure `APP_ORIGIN` com a origem exata usada no navegador.
+ 
++Para autorizar também outra página local, por exemplo a carteira na porta 5181, defina
++a origem adicional antes de iniciar o servidor:
++
++```powershell
++$env:APP_LOCAL_ADDITIONAL_ORIGIN = 'http://127.0.0.1:5181'
++npm run dev
++```
++
++A origem principal e a adicional devem ser HTTP em `127.0.0.1` ou `localhost`.
++A opção é proibida em produção e também autoriza o acesso autenticado nessa origem.
++
+ O Vite não monitora arquivos MP4, pois editores podem bloqueá-los no Windows.
+ Após alterar um vídeo, recarregue a página manualmente.

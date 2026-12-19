@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plano de correção: galeria de fotos</title>
+<style>
+body{background:#121820;color:#e5edf5;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:900px;padding:2rem}
+h1,h2{color:#fff}a{color:#8ed0ff}table{border-collapse:collapse;width:100%}td,th{border:1px solid #566575;padding:.5rem;text-align:left}code{color:#b8e3ff}section{margin-block:2rem}
+</style>
+</head>
+<body>
+<h1>Plano: galeria de fotos</h1>
+<p>BUG-20261212-MKHC · nº 4 · 12/12/2026 · severidade média · prioridade P2</p>
+<section><h2>Defeito e causa confirmada</h2>
+<p>A página 5181 não recebe autorização CORS da API 3000, configurada para a origem 5173.
+O navegador bloqueia a leitura de <code>GET /fotos</code>, embora a API responda HTTP 200.</p></section>
+<section><h2>Estratégia direta</h2>
+<p>Permitir uma origem local adicional apenas quando configurada explicitamente em ambiente não
+produtivo. Validar sua origem completa e restringi-la a loopback HTTP. Preservar a origem
+principal, as verificações de sessão e CSRF e a configuração de produção. Reiniciar a API com a
+origem adicional autorizada depois dos testes e verificar a galeria em ambas as portas.</p></section>
+<section><h2>Change set proposto</h2>
+<table><tr><th>ID</th><th>Tipo</th><th>Artefato</th><th>Propósito</th></tr>
+<tr><td>CHG-001</td><td>Teste</td><td>BackEnd/test/origin-policy.test.js</td><td>Reprodução e regressão da política de origens.</td></tr>
+<tr><td>CHG-002</td><td>Código</td><td>BackEnd/origin-policy.js e BackEnd/server.js</td><td>Validar a origem adicional local e aplicá-la à política de origem existente.</td></tr>
+<tr><td>CHG-003</td><td>Documentação</td><td>README.md</td><td>Explicar a configuração opcional e sua limitação local.</td></tr>
+</table></section>
+<section><h2>Testes</h2><ul>
+<li>Antes da correção, comprovar que a origem adicional não recebe autorização.</li>
+<li>Depois, verificar autorização exata de ambas as origens e rejeição de origem desconhecida.</li>
+<li>Verificar que alterações continuam exigindo sessão e CSRF e que produção não aceita a opção local.</li>
+<li>Validar a galeria no navegador em 5181 e confirmar a API em 5173.</li>
+</ul></section>
+<section><h2>Riscos e limites</h2>
+<p>Risco médio: uma segunda origem local autorizada também pode usar funcionalidades autenticadas.
+Essa confiança é explícita, não se aplica automaticamente à produção e não remove CSRF.
+Nenhum reparo de dados, alteração de carteira ou abertura para origens arbitrárias está previsto.</p></section>
+<section><h2>Grafo e relações</h2><p><a href="../bug.md">BUG-20261212-MKHC</a>:
+nenhuma relação com outro bug foi identificada.</p>
+<table><tr><th>Origem</th><th>Tipo</th><th>Destino</th><th>Estado</th></tr>
+<tr><td><a href="../bug.md">BUG-20261212-MKHC</a></td><td>Sem relações</td><td>—</td><td>—</td></tr></table></section>
+</body>
+</html>

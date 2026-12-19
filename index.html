@@ -13,11 +13,11 @@
   <header class="site-header site-header--home site-header--frame-one">
     <div class="site-header__actions">
       <button class="site-header__menu-toggle" type="button" aria-label="Abrir menu de navegação" aria-controls="main-navigation" aria-expanded="false">
-        <img class="site-header__menu-emblem" src="imagens/uca-menu-emblem.png" alt="">
+        <img class="site-header__menu-emblem" src="imagens/UCA%20(2).png" alt="">
         <svg class="site-header__menu-glyph site-header__menu-glyph--chevron" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 5 17 12 10 19M17 12H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <a class="site-header__brand" href="#home" aria-label="UCA Time Master - início">
-        <img class="site-header__brand-logo" src="imagens/uca-menu-emblem.png" alt="">
+        <img class="site-header__brand-logo" src="imagens/UCA%20(2).png" alt="">
       </a>
       <div class="site-header__divider" aria-hidden="true"></div>
 
@@ -165,7 +165,7 @@
 
     <script src="js/text-utils.js?v=20261021-dry-refactor"></script>
     <script src="js/video-slider-data.js?v=20261125-editorial-reference-v2"></script>
-    <script src="js/main.js?v=20261215-book-arch-first"></script>
+    <script src="js/main.js?v=20261216-book-stable-layout"></script>
     <script src="js/carteira.js?v=20261212-carteira-master-flip" defer></script>
     <script src="js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="js/news.js?v=20261212-carousel-autoplay" defer></script>
@@ -804,8 +804,33 @@
         </form>
       </div>
 
-      <ul class="testimonials-grid" aria-label="Depoimentos de atletas da UCA Master">
-        <li class="testimonial-card">
+      <div class="testimonials-carousel" data-testimonial-carousel>
+        <div class="testimonials-carousel__stage" data-testimonial-stage role="region" aria-roledescription="carrossel" aria-labelledby="testimonials-title" aria-describedby="testimonials-carousel-help">
+          <div class="testimonials-carousel__backdrop" aria-hidden="true">
+            <img data-testimonial-background class="is-active" alt="" decoding="async">
+            <img data-testimonial-background alt="" decoding="async">
+          </div>
+          <div class="testimonials-carousel__scrim" aria-hidden="true"></div>
+          <div class="testimonials-carousel__copy" data-testimonial-copy hidden>
+            <h3 data-testimonial-featured-title></h3>
+            <blockquote><p data-testimonial-featured-quote></p></blockquote>
+            <p class="testimonials-carousel__byline"><span data-testimonial-featured-author></span><span data-testimonial-featured-date></span></p>
+            <a class="testimonials-carousel__read-more" data-testimonial-featured-link href="#depoimentos" hidden>Visualizar o depoimento completo</a>
+            <div class="testimonials-carousel__controls" data-testimonial-controls hidden>
+              <button type="button" data-testimonial-previous aria-label="Depoimento anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5m0 0 6-6m-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" data-testimonial-toggle aria-pressed="false">Pausar rotação</button>
+              <span data-testimonial-position aria-live="polite"></span>
+              <button type="button" data-testimonial-next aria-label="Próximo depoimento">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14m0 0-6-6m6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <p class="testimonials-carousel__status" data-testimonial-carousel-status role="status" aria-live="polite">Carregando depoimentos...</p>
+
+          <ul class="testimonials-grid" aria-label="Escolha um depoimento para destacar">
+            <li class="testimonial-card">
           <article>
             <div class="testimonial-card__award">
               <span class="testimonial-card__laurel testimonial-card__laurel--left" aria-hidden="true"></span>
@@ -822,8 +847,8 @@
               <a class="testimonial-card__view" href="#depoimentos"><span aria-hidden="true">▶</span>Visualizar o Depoimento</a>
             </div>
           </article>
-        </li>
-        <li class="testimonial-card">
+            </li>
+            <li class="testimonial-card">
           <article>
             <div class="testimonial-card__award">
               <span class="testimonial-card__laurel testimonial-card__laurel--left" aria-hidden="true"></span>
@@ -840,8 +865,8 @@
               <a class="testimonial-card__view" href="#depoimentos"><span aria-hidden="true">▶</span>Visualizar o Depoimento</a>
             </div>
           </article>
-        </li>
-        <li class="testimonial-card">
+            </li>
+            <li class="testimonial-card">
           <article>
             <div class="testimonial-card__award">
               <span class="testimonial-card__laurel testimonial-card__laurel--left" aria-hidden="true"></span>
@@ -858,8 +883,8 @@
               <a class="testimonial-card__view" href="#depoimentos"><span aria-hidden="true">▶</span>Visualizar o Depoimento</a>
             </div>
           </article>
-        </li>
-        <li class="testimonial-card">
+            </li>
+            <li class="testimonial-card">
           <article>
             <div class="testimonial-card__award">
               <span class="testimonial-card__laurel testimonial-card__laurel--left" aria-hidden="true"></span>
@@ -876,8 +901,11 @@
               <a class="testimonial-card__view" href="#depoimentos"><span aria-hidden="true">▶</span>Visualizar o Depoimento</a>
             </div>
           </article>
-        </li>
-      </ul>
+            </li>
+          </ul>
+        </div>
+        <p class="testimonials-carousel__sr-only" id="testimonials-carousel-help">O depoimento em destaque muda automaticamente a cada nove segundos. Passe o mouse ou use o teclado nesta área para pausar. Use os controles ou escolha uma fotografia para navegar. A rotação automática é desativada com a preferência por movimento reduzido.</p>
+      </div>
       <p class="testimonials-section__search-status" role="status" aria-live="polite"></p>
       <p class="testimonials-section__status" role="status" aria-live="polite"></p>
       <dialog class="testimonial-editor" aria-labelledby="testimonial-editor-title">
@@ -980,112 +1008,6 @@
 
     <div id="uca-assistente"></div>
     <script type="module" src="/src/assistente.tsx"></script>
-    <section class="transformar-faq" aria-labelledby="faq-title">
-      <div class="transformar-faq__container">
-        <div class="transformar-faq__brand">
-          <p class="transformar-faq__tagline">Uma vez UCA, sempre UCA!</p>
-        </div>
-
-        <div class="transformar-faq__content">
-          <span class="transformar-faq__eyebrow">Dúvidas</span>
-          <h2 id="faq-title">Perguntas Frequentes</h2>
-
-          <div class="transformar-faq__list">
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-01">
-                <span class="transformar-faq__number">01</span>
-                <span class="transformar-faq__text">Como posso me associar a UCA Master?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-01" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  <p>Você é atleta Master de Santa Catarina e pode associar-se à UCA realizando seu cadastro pelo site da AMASTER-SC: <a href="https://www.amaster-sc.com.br" target="_blank" rel="noopener noreferrer">https://www.amaster-sc.com.br</a>.</p>
-                  <p>Atletas sem registro na ABRAM (cadastro BRA) deverão preencher a ficha de cadastro com todos os dados solicitados, foto e assinatura, e enviá-la pelo formulário: <a href="https://forms.gle/LvkegxJKSz4T9cTbA" target="_blank" rel="noopener noreferrer">https://forms.gle/LvkegxJKSz4T9cTbA</a>. A ficha será assinada pelo presidente da AMASTER-SC e encaminhada à ABRAM para emissão da carteira.</p>
-                  <p><strong>Anuidades:</strong></p>
-                  <ul>
-                    <li>ABRAM: R$ 75,00</li>
-                    <li>AMASTER-SC: R$ 125,00</li>
-                  </ul>
-                  <p>O comprovante de pagamento deverá ser enviado à diretoria da AMASTER-SC.</p>
-                  <p><strong>Dados bancários:</strong><br>
-                  <strong>AMASTER-SC – Associação Master de Santa Catarina</strong><br>
-                  Caixa Econômica Federal<br>
-                  Conta Corrente: 000572187856-4<br>
-                  Operação: 1292<br>
-                  CNPJ: 08.600.662/0001-04</p>
-                  <p><strong>PIX:</strong> CNPJ 08.600.662/0001-04</p>
-                </div>
-              </div>
-            </article>
-
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-02">
-                <span class="transformar-faq__number">02</span>
-                <span class="transformar-faq__text">Quais projetos estão ativos?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-02" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  A UCA incentiva o atletismo Master e a participação esportiva. Acompanhe as notícias, os resultados e os eventos para conhecer as atividades da equipe.
-                </div>
-              </div>
-            </article>
-
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-03">
-                <span class="transformar-faq__number">03</span>
-                <span class="transformar-faq__text">Como posso apoiar a UCA?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-03" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  Você pode apoiar a UCA participando das atividades esportivas, incentivando os atletas e compartilhando a paixão pelo atletismo Master. Para conversar sobre outras formas de colaboração, entre em contato com a equipe.
-                </div>
-              </div>
-            </article>
-
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-04">
-                <span class="transformar-faq__number">04</span>
-                <span class="transformar-faq__text">Como posso fazer parte da equipe?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-04" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  Para saber como participar das atividades e representar a UCA, consulte as informações de associação ou fale com a equipe pelos canais de contato.
-                </div>
-              </div>
-            </article>
-
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-05">
-                <span class="transformar-faq__number">05</span>
-                <span class="transformar-faq__text">Onde a UCA treina e compete?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-05" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  Os locais e horários podem variar. Entre em contato com a UCA para confirmar as informações atualizadas sobre treinos e competições.
-                </div>
-              </div>
-            </article>
-
-            <article class="transformar-faq__item">
-              <button class="transformar-faq__question" type="button" aria-expanded="false" aria-controls="faq-answer-06">
-                <span class="transformar-faq__number">06</span>
-                <span class="transformar-faq__text">Existe um contato por qual meio?</span>
-                <span class="transformar-faq__icon" aria-hidden="true">+</span>
-              </button>
-              <div id="faq-answer-06" class="transformar-faq__answer" aria-hidden="true">
-                <div class="transformar-faq__answer-inner">
-                  Entre em contato com a UCA pelo e-mail indicado nesta página para conversar sobre o atletismo Master, a equipe e as atividades esportivas.
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
 
     <section class="cadastro-section" id="cadastro">
       <div class="cadastro-section__article">

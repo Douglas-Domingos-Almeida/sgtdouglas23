@@ -1,0 +1,25 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -249,1 +249,21 @@
++#### Consulta local com o MySQL real
++
++Após autorização, backup e preparação das seis tabelas de `BackEnd\carteira-schema.sql`,
++use o banco real de associados com o comando abaixo. O comando não cria tabelas:
++
++```powershell
++$env:CARTEIRA_DATABASE = 'ABRAM_SC'
++npm run dev:carteira
++```
++
++Esse modo inicia a API de cadastro, a API da carteira na porta 3001 e o Vite,
++aguardando as APIs antes de abrir o frontend. Use o endereço exibido pelo Vite;
++para outra porta, use `npm run dev:carteira -- --port 5181`. Encerre uma execução
++anterior do desenvolvimento antes de iniciar outra. `npm run dev` continua sem carteira.
++Não use a API sintética para buscar associados reais. O modo recusa produção,
++origens públicas e host exposto. As opções locais não são incluídas nos builds.
++Sem `CARTEIRA_SECRET`, um segredo temporário é gerado em memória, invalidando
++sessões anteriores após reiniciar. A API grava limites de tentativas e limpa
++registros temporários expirados; não altera os registros da tabela `Associados`.
++
+ O acesso administrativo continua usando `POST /auth/code` e `POST /auth/verify` com senha e código por e-mail; a autenticação legada do site não foi alterada. `GET /auth/session` e `POST /auth/logout` gerenciam a sessão. As operações administrativas de e-mail, CPF e foto continuam protegidas por sessão, origem e token CSRF. A auditoria registra IDs internos e tipo de alteração, sem CPF, e-mail, foto ou credenciais.

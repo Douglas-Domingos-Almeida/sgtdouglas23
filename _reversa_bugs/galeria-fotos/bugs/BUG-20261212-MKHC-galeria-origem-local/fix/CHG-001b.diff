@@ -1,0 +1,41 @@
+diff --git a/BackEnd/test/server.test.js b/BackEnd/test/server.test.js
+--- a/BackEnd/test/server.test.js
++++ b/BackEnd/test/server.test.js
+@@ -12,6 +12,7 @@ const { loadMysqlConfig } = require('../mysql-config');
+ 
+ const serverPath = path.join(__dirname, '..', 'server.js');
+ const appOrigin = 'http://127.0.0.1:5173';
++const additionalOrigin = 'http://127.0.0.1:5181';
+ const tablePrefix = `test_${crypto.randomBytes(6).toString('hex')}_`;
+ const adminUsername = `uca-test-${crypto.randomBytes(6).toString('hex')}`;
+ const adminPassword = crypto.randomBytes(32).toString('base64url');
+@@ -119,6 +120,7 @@ before(async () => {
+       ADMIN_USERNAME: adminUsername,
+       ADMIN_PASSWORD_HASH: passwordHash,
+       APP_ORIGIN: appOrigin,
++      APP_LOCAL_ADDITIONAL_ORIGIN: additionalOrigin,
+       AUTH_COOKIE_SECURE: 'false',
+       DB_PATH: databasePath,
+       UCA_AUTH_DB_PATH: authDatabasePath,
+@@ -156,6 +158,21 @@ after(async () => {
+   if (temporaryDirectory) await fs.rm(temporaryDirectory, { recursive: true, force: true });
+ });
+ 
++test('CORS aceita as duas origens locais configuradas e rejeita outras', async () => {
++  for (const origin of [appOrigin, additionalOrigin]) {
++    const response = await fetch(`${baseUrl}/fotos`, { headers: { Origin: origin } });
++    assert.equal(response.status, 200);
++    assert.equal(response.headers.get('access-control-allow-origin'), origin);
++    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
++  }
++  const rejected = await fetch(`${baseUrl}/fotos`, {
++    method: 'OPTIONS',
++    headers: { Origin: 'http://127.0.0.1:5182' }
++  });
++  assert.equal(rejected.status, 403);
++  assert.equal(rejected.headers.get('access-control-allow-origin'), null);
++});
++
+ test('anônimos não consultam a base completa nem alteram recursos da API', async () => {
+   const rootResponse = await api('/');
+   assert.equal(rootResponse.status, 404);

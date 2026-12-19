@@ -1,0 +1,96 @@
+diff --git a/BackEnd/origin-policy.js b/BackEnd/origin-policy.js
+new file mode 100644
+--- /dev/null
++++ b/BackEnd/origin-policy.js
+@@ -0,0 +1,36 @@
++function requiredOrigin(value, variableName) {
++  if (!value) throw new Error(`${variableName} deve ser configurada.`);
++  let parsed;
++  try {
++    parsed = new URL(value);
++  } catch {
++    throw new Error(`${variableName} deve ser uma URL de origem válida.`);
++  }
++  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== value) {
++    throw new Error(`${variableName} deve conter apenas a origem (protocolo e domínio), sem caminho.`);
++  }
++  return parsed.origin;
++}
++
++function isHttpLoopback(origin) {
++  const parsed = new URL(origin);
++  return parsed.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(parsed.hostname);
++}
++
++function getAllowedOrigins(primaryOrigin, additionalOrigin, nodeEnv) {
++  const primary = requiredOrigin(primaryOrigin, 'APP_ORIGIN');
++  const allowed = new Set([primary]);
++  if (additionalOrigin !== undefined) {
++    if (nodeEnv === 'production') {
++      throw new Error('APP_LOCAL_ADDITIONAL_ORIGIN não é permitida em produção.');
++    }
++    const additional = requiredOrigin(additionalOrigin, 'APP_LOCAL_ADDITIONAL_ORIGIN');
++    if (!isHttpLoopback(primary) || !isHttpLoopback(additional)) {
++      throw new Error('APP_LOCAL_ADDITIONAL_ORIGIN exige origens HTTP locais de loopback.');
++    }
++    allowed.add(additional);
++  }
++  return allowed;
++}
++
++module.exports = { getAllowedOrigins };
+diff --git a/BackEnd/server.js b/BackEnd/server.js
+--- a/BackEnd/server.js
++++ b/BackEnd/server.js
+@@ -12,6 +12,7 @@ const { validateAssociado, createAssociado } = require('./associados-registratio
+ const { validateVideo, validateVideoDetails } = require('./video-validation');
+ const { parseImageDataUrl } = require('./image-storage');
+ const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
++const { getAllowedOrigins } = require('./origin-policy');
+ 
+ const server = jsonServer.create();
+ const databasePath = process.env.DB_PATH
+@@ -49,21 +50,11 @@ const videoUpload = multer({
+   limits: { fileSize: maximumVideoSize + 1, files: 1, fields: 2, fieldSize: 4096, parts: 3 }
+ }).single('file');
+ 
+-function requiredOrigin(value, variableName) {
+-  if (!value) throw new Error(`${variableName} deve ser configurada.`);
+-  let parsed;
+-  try {
+-    parsed = new URL(value);
+-  } catch {
+-    throw new Error(`${variableName} deve ser uma URL de origem válida.`);
+-  }
+-  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== value) {
+-    throw new Error(`${variableName} deve conter apenas a origem (protocolo e domínio), sem caminho.`);
+-  }
+-  return parsed.origin;
+-}
+-
+-const appOrigin = requiredOrigin(process.env.APP_ORIGIN || 'http://127.0.0.1:5173', 'APP_ORIGIN');
++const allowedOrigins = getAllowedOrigins(
++  process.env.APP_ORIGIN || 'http://127.0.0.1:5173',
++  process.env.APP_LOCAL_ADDITIONAL_ORIGIN,
++  process.env.NODE_ENV
++);
+ const cookieSecure = process.env.AUTH_COOKIE_SECURE === 'true';
+ 
+ if (process.env.NODE_ENV === 'production' && !cookieSecure) {
+@@ -182,13 +172,13 @@ function isValidCsrfRequest(request, session) {
+ }
+ 
+ function isAdminOrigin(request) {
+-  return request.headers.origin === appOrigin;
++  return allowedOrigins.has(request.headers.origin);
+ }
+ 
+ function setCorsHeaders(request, response) {
+   response.setHeader('Vary', 'Origin');
+-  if (request.headers.origin === appOrigin) {
+-    response.setHeader('Access-Control-Allow-Origin', appOrigin);
++  if (isAdminOrigin(request)) {
++    response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
+     response.setHeader('Access-Control-Allow-Credentials', 'true');
+     response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+     response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-CSRF-Token');

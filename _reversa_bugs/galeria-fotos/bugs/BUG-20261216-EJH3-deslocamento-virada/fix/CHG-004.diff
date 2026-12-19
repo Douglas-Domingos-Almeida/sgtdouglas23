@@ -1,0 +1,17 @@
+--- /dev/null
++++ b/_reversa_sdd/addenda/bug-BUG-20261216-EJH3-v001.md
+@@
++# Estabilidade do livro de fotos durante a virada
++
++- Bug: BUG-20261216-EJH3.
++- Versão: 001, adendo aditivo e imutável.
++- Veredito: spec-gap.
++- Complementa: `_reversa_sdd/specs/fotos/spec.md#critérios-de-aceite-observados`.
++- Vigência: a partir de 2026-12-16.
++- Aprovação: usuário escolheu spec-gap e autorizou este adendo na sessão.
++
++## Comportamento especificado
++
++Durante a virada, a seção e a perspectiva do livro devem permanecer estáveis; o controle de ampliação deve ficar desabilitado sem remover seu espaço.
++
++Evidências: `evidence/reproduction.md` e `evidence/verification.md` na pasta do bug.
