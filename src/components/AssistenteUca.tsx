@@ -5,24 +5,15 @@ import { cameraErrorMessage, photoAccept, photoErrorMessage, preparePhoto, previ
 
 const logoUrl = new URL('../../imagens/UCA (2).png', import.meta.url).href;
 
-const actions: { label: string; icon: ReactNode }[] = [
-  {
-    label: 'Como me inscrever?',
-    icon: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1H3Zm16-12v6m-3-3h6" /></>
-  },
-  {
-    label: 'Calendário de competições',
-    icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></>
-  },
-  {
-    label: 'Categorias e idades',
-    icon: <><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1H5ZM5 9a2.5 2.5 0 0 0-2 4m16-4a2.5 2.5 0 0 1 2 4" /></>
-  },
-  {
-    label: 'Falar com a equipe',
-    icon: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>
-  }
+const topics = [
+  'Resultados de competições',
+  'Calendário de eventos',
+  'Atletas e associações',
+  'Informações da UCA',
+  'Outras dúvidas sobre o atletismo master'
 ];
+
+const demonstrationNotice = 'Demonstração: atendimento ainda indisponível. Suas mensagens ficam apenas nesta sessão.';
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -62,8 +53,9 @@ export function AssistenteUca() {
   const [profileShortcutVisible, setProfileShortcutVisible] = useState(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
-  const [choice, setChoice] = useState<'photo' | null>(null);
+  const [choice, setChoice] = useState<'photo' | 'skip' | null>(null);
   const [draftPhoto, setDraftPhoto] = useState('');
+  const [confirmedPhoto, setConfirmedPhoto] = useState('');
   const [previewReady, setPreviewReady] = useState('');
   const [previewGeneration, setPreviewGeneration] = useState(0);
   const [visitor, setVisitor] = useState<{ name: string; photo: string } | null>(null);
@@ -76,6 +68,7 @@ export function AssistenteUca() {
   const captureRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLImageElement>(null);
+  const previewGroupRef = useRef<HTMLDivElement>(null);
   const photoChoiceRef = useRef<HTMLButtonElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -103,9 +96,20 @@ export function AssistenteUca() {
   useLayoutEffect(() => {
     if (draftPhoto && previewRef.current) {
       previewResult(draftPhoto, previewImageState(previewRef.current), previewGeneration);
-      revealPhotoElement(previewRef.current);
     }
   }, [draftPhoto, previewGeneration]);
+
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    const preview = previewGroupRef.current;
+    if (!thread || !preview) return;
+    const reveal = () => { if (!photoError) revealPhotoElement(preview); };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(thread);
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, [draftPhoto, isOpen, photoError]);
 
   useLayoutEffect(() => {
     if (photoError && photoErrorRef.current) revealPhotoElement(photoErrorRef.current);
@@ -116,7 +120,14 @@ export function AssistenteUca() {
     if (!thread) return;
     const bounds = element.getBoundingClientRect();
     const visible = thread.getBoundingClientRect();
-    if (bounds.bottom > visible.bottom - 8) thread.scrollTop += bounds.bottom - visible.bottom + 8;
+    const margin = Number.parseFloat(getComputedStyle(thread).getPropertyValue('--uca-chat-scroll-margin')) || 8;
+    const top = visible.top + margin;
+    const bottom = visible.bottom - margin;
+    if (bounds.height > bottom - top || bounds.top < top) {
+      thread.scrollTop += bounds.top - top;
+    } else if (bounds.bottom > bottom) {
+      thread.scrollTop += bounds.bottom - bottom;
+    }
   }
 
   function stopCamera() {
@@ -185,6 +196,13 @@ export function AssistenteUca() {
     setPhotoError('');
   }
 
+  function skipPhoto() {
+    stopCamera();
+    cancelPhoto();
+    setConfirmedPhoto('');
+    setChoice('skip');
+  }
+
   function showDraft(photo: string) {
     draftPhotoRef.current = photo;
     previewGenerationRef.current += 1;
@@ -203,6 +221,7 @@ export function AssistenteUca() {
   function cancelPhoto() {
     photoRequestRef.current += 1;
     showDraft('');
+    setConfirmedPhoto('');
     setPhotoBusy(false);
     setPhotoError('');
   }
@@ -216,6 +235,7 @@ export function AssistenteUca() {
 
   async function openCamera() {
     photoRequestRef.current += 1;
+    setConfirmedPhoto('');
     setPhotoBusy(false);
     showDraft('');
     setPhotoError('');
@@ -245,6 +265,7 @@ export function AssistenteUca() {
     if (!file) return;
     stopCamera();
     const request = ++photoRequestRef.current;
+    setConfirmedPhoto('');
     showDraft('');
     setPhotoError('');
     setPhotoBusy(true);
@@ -285,16 +306,23 @@ export function AssistenteUca() {
   }
 
   function confirmPhoto() {
+    if (!draftPhoto || previewReady !== draftPhoto || photoBusy || cameraState !== 'idle') return;
+    setConfirmedPhoto(draftPhoto);
+    setPhotoError('');
+  }
+
+  function startConversation() {
     const error = visitorNameError(name);
     setNameError(error);
     if (error) {
       nameRef.current?.focus();
       return;
     }
-    if (!draftPhoto || previewReady !== draftPhoto || photoBusy || cameraState !== 'idle') return;
     stopCamera();
-    setVisitor({ name: normalizeVisitorName(name), photo: draftPhoto });
-    showDraft('');
+    photoRequestRef.current += 1;
+    const photo = choice !== 'skip' ? confirmedPhoto || (draftPhoto && previewReady === draftPhoto ? draftPhoto : '') : '';
+    setVisitor({ name: normalizeVisitorName(name), photo });
+    cancelPhoto();
     setChoice(null);
     setPhotoError('');
   }
@@ -318,10 +346,10 @@ export function AssistenteUca() {
             </div>
             <div className="uca-chat__heading">
               <h2 id="uca-chat-title">Assistente UCA</h2>
-              <p id="uca-chat-description">Converse com nosso assistente e Tire suas dúvidas sobre a UCA Master.</p>
+              <span className="uca-chat__status" title="Interface demonstrativa; atendimento indisponível"><span aria-hidden="true" />Online</span>
+              <p id="uca-chat-description" className="uca-chat__sr-only">Interface demonstrativa; atendimento ainda indisponível.</p>
             </div>
             <div className="uca-chat__header-actions">
-              <span className="uca-chat__status" title="Interface demonstrativa; atendimento indisponível"><span aria-hidden="true" />Online</span>
               <button type="button" className="uca-chat__header-button" disabled aria-label="Menu indisponível nesta versão" title="Indisponível nesta versão">
                 <Icon><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></Icon>
               </button>
@@ -341,27 +369,38 @@ export function AssistenteUca() {
           <div className="uca-chat__body" ref={threadRef}>
             {!visitor ? (
               <section className="uca-chat__identification" aria-labelledby="uca-chat-identification-title">
-                <h3 id="uca-chat-identification-title">Como podemos chamar você?</h3>
-                <p>Identifique-se para entrar na conversa.</p>
-                <label htmlFor="uca-chat-name">Nome completo</label>
-                <input id="uca-chat-name" ref={nameRef} type="text" autoComplete="name" maxLength={100} value={name}
-                  aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'uca-chat-name-error' : undefined}
-                  placeholder="Seu nome e sobrenome" onChange={(event) => { setName(event.target.value); if (nameError) setNameError(''); }} />
-                {nameError && <p id="uca-chat-name-error" className="uca-chat__error" role="alert">{nameError}</p>}
+                <div className="uca-chat__intro">
+                  <span className="uca-chat__intro-icon"><Icon><path d="M4 4h16v12H9l-5 4V4Z" fill="currentColor" stroke="none" /><path d="M8 9h8M8 13h6" stroke="#fff" /></Icon></span>
+                  <div>
+                    <h3 id="uca-chat-identification-title">Olá! Seja bem-vindo!</h3>
+                    <p>Como podemos chamar você?</p>
+                  </div>
+                </div>
+                <div className="uca-chat__name-field">
+                  <label htmlFor="uca-chat-name">Seu nome completo</label>
+                  <div className="uca-chat__name-input">
+                    <Icon><circle cx="12" cy="8" r="3" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></Icon>
+                    <input id="uca-chat-name" ref={nameRef} type="text" autoComplete="name" maxLength={100} value={name}
+                      aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'uca-chat-name-error' : undefined}
+                      placeholder="Digite seu nome e sobrenome" onChange={(event) => { setName(event.target.value); if (nameError) setNameError(''); }} />
+                  </div>
+                  {nameError && <p id="uca-chat-name-error" className="uca-chat__error" role="alert">{nameError}</p>}
+                </div>
                 <fieldset className="uca-chat__choices">
-                  <legend>Escolha uma alternativa</legend>
-                  <button ref={photoChoiceRef} type="button" className="uca-chat__choice" aria-pressed={choice === 'photo'}
-                    onClick={selectPhoto}>
-                    <span className="uca-chat__choice-icon"><Icon><path d="M4 7h4l2-3h4l2 3h4v13H4z" /><circle cx="12" cy="13" r="3" /></Icon></span>
-                    <span><strong>Adicionar foto de perfil</strong><small>Use a câmera ou uma imagem do dispositivo.</small></span>
-                    <span className="uca-chat__choice-mark" aria-hidden="true">{choice === 'photo' ? '✓' : ''}</span>
-                  </button>
-                  <button type="button" className="uca-chat__choice" disabled aria-describedby="uca-chat-contact-status">
-                    <span className="uca-chat__choice-icon"><Icon><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></Icon></span>
-                    <span><strong>Adicionar foto pelo contato</strong><small id="uca-chat-contact-status">Em preparação · e-mail ou WhatsApp.</small></span>
-                    <span className="uca-chat__choice-mark" aria-hidden="true" />
-                  </button>
+                  <legend>Foto de perfil <span>(opcional)</span></legend>
+                  <div className="uca-chat__choices-grid">
+                    <button ref={photoChoiceRef} type="button" className="uca-chat__choice uca-chat__choice--photo" aria-pressed={choice === 'photo'}
+                      onClick={selectPhoto}>
+                      <Icon><path d="M4 7h4l2-3h4l2 3h4v13H4z" /><circle cx="12" cy="13" r="3" /></Icon>
+                      <strong>Adicionar foto</strong>
+                    </button>
+                    <button type="button" className="uca-chat__choice uca-chat__choice--skip" aria-pressed={choice === 'skip'} onClick={skipPhoto}>
+                      <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></Icon>
+                      <strong>Continuar sem foto</strong>
+                    </button>
+                  </div>
                 </fieldset>
+                {choice !== 'photo' && <p className="uca-chat__photo-hint">Você pode enviar uma fotografia do seu dispositivo.</p>}
                 {choice === 'photo' && (
                   <div className="uca-chat__photo">
                     <div className="uca-chat__photo-actions">
@@ -391,34 +430,43 @@ export function AssistenteUca() {
                     )}
                     {photoBusy && <><p role="status">Preparando a fotografia…</p><button type="button" onClick={cancelPhoto}>Cancelar preparação</button></>}
                     {draftPhoto && (
-                      <div className="uca-chat__preview">
+                      <div ref={previewGroupRef} className="uca-chat__preview">
                         <img key={`${previewGeneration}:${draftPhoto}`} ref={previewRef} src={draftPhoto} alt="Prévia da sua foto de perfil" hidden={Boolean(photoError)}
                           onLoad={(event) => previewResult(draftPhoto, previewImageState(event.currentTarget), previewGeneration)}
                           onError={() => previewResult(draftPhoto, 'error', previewGeneration)} />
-                        <span role="status">{previewReady === draftPhoto ? 'Confira sua foto antes de confirmar.' : photoError ? 'Não foi possível exibir a prévia.' : 'Carregando a prévia da fotografia…'}</span>
+                        <span role="status">{photoError ? 'Não foi possível exibir a prévia.' : confirmedPhoto === draftPhoto ? 'Fotografia confirmada. Clique em Começar conversa.' : previewReady === draftPhoto ? 'Confira sua foto antes de confirmar.' : 'Carregando a prévia da fotografia…'}</span>
                         {photoError && <button type="button" onClick={retryPreview}>Tentar novamente</button>}
-                        <button type="button" onClick={cancelPhoto}>Cancelar foto</button>
+                        <div className="uca-chat__preview-actions">
+                          <button type="button" onClick={cancelPhoto}>Cancelar foto</button>
+                          <button type="button" className="uca-chat__confirm" disabled={!draftPhoto || previewReady !== draftPhoto || photoBusy || cameraState !== 'idle' || confirmedPhoto === draftPhoto} onClick={confirmPhoto}>Confirmar fotografia</button>
+                        </div>
                       </div>
                     )}
                     {photoError && <p ref={photoErrorRef} className="uca-chat__error" role="alert">{photoError}</p>}
-                    <button type="button" className="uca-chat__confirm" disabled={!draftPhoto || previewReady !== draftPhoto || photoBusy || cameraState !== 'idle'} onClick={confirmPhoto}>Confirmar fotografia</button>
+                    {!draftPhoto && <button type="button" className="uca-chat__confirm" disabled>Confirmar fotografia</button>}
                     <button type="button" className="uca-chat__switch" onClick={resetChoice}>Trocar alternativa</button>
                   </div>
                 )}
               </section>
             ) : (
               <>
-                <div className="uca-chat__message">
+                <div className="uca-chat__message uca-chat__message--welcome">
                   <Avatar assistant name="Assistente UCA" />
-                  <div><span className="uca-chat__message-name">Assistente UCA</span><p className="uca-chat__welcome"><span>Olá! 👋</span><span>Sou o Assistente UCA. Como posso ajudar você hoje?</span></p></div>
+                  <div>
+                    <div className="uca-chat__welcome">
+                      <h3>Olá, {visitor.name.split(' ')[0]}!</h3>
+                      <p>Sou o Assistente UCA. Como posso ajudar você hoje?</p>
+                    </div>
+                    <span className="uca-chat__message-name">Assistente UCA</span>
+                  </div>
                 </div>
-                <div className="uca-chat__actions">
-                  {actions.map((action, index) => (
-                    <button key={action.label} type="button" disabled aria-describedby="uca-chat-notice" className={`uca-chat__action${index === 0 ? ' uca-chat__action--primary' : ''}`}>
-                      <Icon>{action.icon}</Icon>
-                      <span>{action.label}</span>
-                    </button>
-                  ))}
+                <div className="uca-chat__topics">
+                  <h3>Posso ajudar com:</h3>
+                  <ul>
+                    {topics.map((topic) => (
+                      <li key={topic}><Icon><path d="m4 12 5 5L20 6" /></Icon><span>{topic}</span></li>
+                    ))}
+                  </ul>
                 </div>
                 <div className="uca-chat__messages" aria-live="polite" aria-relevant="additions">
                   {messages.map((entry) => (
@@ -432,23 +480,40 @@ export function AssistenteUca() {
             )}
           </div>
 
-          <p id="uca-chat-notice" className={visitor ? 'uca-chat__notice' : 'uca-chat__sr-only'}>{visitor ? 'Demonstração: suas mensagens ficam apenas nesta sessão; o atendimento ainda não está disponível.' : 'Conclua a identificação para iniciar.'}</p>
-          <form className="uca-chat__composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
-            <label className="uca-chat__sr-only" htmlFor="uca-chat-message">Sua pergunta</label>
-            <textarea
-              id="uca-chat-message"
-              ref={inputRef}
-              rows={1}
-              value={message}
-              disabled={!visitor}
-              onChange={(event) => setMessage(event.target.value)}
-              placeholder="Digite sua pergunta..."
-              aria-describedby="uca-chat-notice"
-            />
-            <button type="submit" className="uca-chat__send" disabled={!visitor || message.trim().length === 0} aria-label="Enviar mensagem" aria-describedby="uca-chat-notice">
-              <Icon><path d="m21 3-7.5 18-3.2-7.3L3 10.5 21 3ZM10.3 13.7 21 3" /></Icon>
-            </button>
-          </form>
+          {!visitor ? (
+            <div className="uca-chat__identification-footer">
+              <button type="button" className="uca-chat__start" onClick={startConversation}>
+                <Icon><path d="M3 3 21 12 3 21V3Z" fill="currentColor" stroke="none" /></Icon>
+                Começar conversa
+              </button>
+              <p className="uca-chat__notice">Demonstração: atendimento ainda indisponível.</p>
+            </div>
+          ) : (
+            <>
+              <p id="uca-chat-notice" className="uca-chat__notice">{demonstrationNotice}</p>
+              <form className="uca-chat__composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+                <label className="uca-chat__sr-only" htmlFor="uca-chat-message">Sua pergunta</label>
+                <span className="uca-chat__composer-mark" aria-hidden="true"><Icon><circle cx="12" cy="12" r="9" /><path d="M8 14c1 3 7 3 8 0M8 9h.01M16 9h.01" /></Icon></span>
+                <textarea
+                  id="uca-chat-message"
+                  ref={inputRef}
+                  rows={1}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    event.preventDefault();
+                    sendMessage();
+                  }}
+                  placeholder="Digite sua pergunta..."
+                  aria-describedby="uca-chat-notice"
+                />
+                <button type="submit" className="uca-chat__send" disabled={message.trim().length === 0} aria-label="Enviar mensagem" aria-describedby="uca-chat-notice">
+                  <Icon><path d="m21 3-7.5 18-3.2-7.3L3 10.5 21 3ZM10.3 13.7 21 3" /></Icon>
+                </button>
+              </form>
+            </>
+          )}
         </section>
       ) : (
         <button

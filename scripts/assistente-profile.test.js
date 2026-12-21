@@ -56,6 +56,7 @@ function avatarHarness(images = {}) {
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 80, 0, 0, 0, 60]);
 const jpeg = Buffer.from([255, 216, 255, 0xc0, 0, 8, 8, 0, 60, 0, 80, 1]);
 const webp = Buffer.from('RIFF0000WEBPVP8X000000000000000000');
+webp.fill(0, 20, 30);
 webp[24] = 79; webp[27] = 59;
 
 function file(bytes, type = '') {
