@@ -73,4 +73,4 @@ function createUpstashLimiter(environment = process.env, { fetchImpl = fetch, no
   };
 }
 
-module.exports = { createUpstashLimiter, script };
+module.exports = { createUpstashLimiter, script, redisUrl };

@@ -4838,6 +4838,12 @@ body .site-header__submenu-link:focus:not(:focus-visible):not(:hover) {
   display: none;
 }
 
+.athlete-profile__home-link {
+  max-width: 100%;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
 .athlete-profile__view-shortcut {
   position: fixed;
   right: 24px;

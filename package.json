@@ -20,14 +20,19 @@
     "snapshot:export": "node scripts/export-public-snapshot.js",
     "snapshot:check": "node scripts/check-public-snapshot.js",
     "typecheck": "tsc --noEmit",
-    "test:assistente": "node --test scripts/assistente-profile.test.js scripts/assistente-config.test.js BackEnd/test/assistente-api.test.js scripts/upstash-setup.test.js scripts/gemini-setup.test.js",
+    "test:assistente": "node --test scripts/assistente-profile.test.js scripts/assistente-config.test.js BackEnd/test/assistente-api.test.js BackEnd/test/assistente-resultados.test.js BackEnd/test/assistente-cache.test.js BackEnd/test/assistente-documentos.test.js scripts/upstash-setup.test.js scripts/gemini-setup.test.js",
     "test:assistente:browser": "node --test scripts/assistente-browser.test.js",
     "test:public": "node --test scripts/public-snapshot.test.js",
+    "test:central": "node --test scripts/central-desempenho.test.js scripts/athlete-home-navigation.test.js",
+    "cache:resultados:invalidar": "node scripts/assistente-cache.js --invalidate",
+    "docs:indexar": "node scripts/assistente-documentos.js --index",
+    "docs:validar": "node scripts/assistente-documentos.js --check",
     "preview": "vite preview",
-    "test": "npm run test:assistente && npm --prefix BackEnd test"
+    "test": "npm run test:assistente && npm --prefix BackEnd test && npm run test:central"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "pdf-parse": "^2.4.5",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

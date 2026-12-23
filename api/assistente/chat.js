@@ -1,10 +1,12 @@
 import path from 'node:path';
 import serviceModule from '../../BackEnd/assistente-service.js';
 import rateModule from '../../BackEnd/assistente-rate-limit.js';
+import documentModule from '../../BackEnd/assistente-documentos.js';
 import { readPublicSnapshotCollections } from '../../scripts/public-snapshot.js';
 
 const { createChatService } = serviceModule;
 const { createUpstashLimiter } = rateModule;
+const { createDocumentService } = documentModule;
 const maximumBody = 64 * 1024;
 
 export function readAssistantPublicData(directory = path.join(process.cwd(), 'public-snapshot')) {
@@ -54,6 +56,7 @@ export function createVercelHandler(options = {}) {
   const production = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
   const chat = createChatService({
     apiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY, model: process.env.GEMINI_MODEL, getPublicData: readAssistantPublicData,
+    documents: createDocumentService({ indexPath: path.join(process.cwd(), 'docs', 'assistente', 'index.json') }),
     allowedOrigin: (origin) => Boolean(origin && (!process.env.APP_ORIGIN || origin === process.env.APP_ORIGIN)),
     sharedLimiter: production ? createUpstashLimiter(process.env) : undefined, ...options
   });

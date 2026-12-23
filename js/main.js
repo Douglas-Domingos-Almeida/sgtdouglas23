@@ -4205,6 +4205,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const views = document.querySelectorAll('.page__view');
   const navLinks = document.querySelectorAll('[data-route]');
+  let athleteHomeFocusPending = false;
+  let athletePerformanceFocusPending = false;
 
   function showView(route) {
     const activeView = document.querySelector(`.page__view[data-view="${route}"]`);
@@ -4285,6 +4287,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (homeSectionHashes.includes(hash)) {
       showView('home');
+      if (hash === 'home' && athleteHomeFocusPending) {
+        athleteHomeFocusPending = false;
+        document.querySelector('.page__view[data-view="home"]')?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       return;
     }
 
@@ -4300,6 +4307,11 @@ document.addEventListener('DOMContentLoaded', () => {
           ? 'ranking'
           : hash === 'resultado-historico' ? 'history' : 'complement'
       }));
+      if (athletePerformanceFocusPending) {
+        athletePerformanceFocusPending = false;
+        document.querySelector('.page__view[data-view="perfil"]')?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       return;
     }
 
@@ -4328,6 +4340,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
       event.preventDefault();
       const currentRoute = window.location.hash.replace('#', '').trim();
+      if (route === 'home' && link.classList.contains('athlete-profile__home-link')) {
+        athleteHomeFocusPending = true;
+      }
+      if (link.classList.contains('uca-performance__action')) {
+        athletePerformanceFocusPending = true;
+      }
       window.location.hash = route;
       if (currentRoute === route) handleRoute();
 

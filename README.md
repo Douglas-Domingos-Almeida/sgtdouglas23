@@ -66,6 +66,11 @@ novamente. Para outro arquivo, acrescente seu caminho após `--`.
 
 ## Resultados históricos de atletismo
 
+No site, use **Voltar à Página Inicial** nas seções **Ranking** e **Histórico** para
+retornar à tela inicial. O atalho entre essas seções continua disponível separadamente.
+A **Central de Desempenho** fica imediatamente antes de **Últimas Notícias** na página
+principal e oferece acesso direto ao Ranking e ao Histórico de Atletas.
+
 O banco `atletismo_masters` é separado do banco `ABRAM_SC` usado no login do site.
 Para um banco novo, crie o schema com `01_criar_banco_relacionado.sql` e confira
 as FKs com `02_validar_relacionamentos.sql` pelo cliente MySQL. O script de criação
@@ -397,12 +402,116 @@ do perfil. O servidor fornece notícias publicadas e competições públicas com
 não acessa dados privados de associados. A função `getPublicData` pode receber documentos
 oficiais públicos no futuro, sem conceder acesso do modelo ao banco. Sem chave, a API
 retorna indisponibilidade e o chat permite tentar novamente depois da configuração.
+Perguntas sobre resultados, classificações, marcas e histórico esportivo são encaminhadas
+exclusivamente à API pública `https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/`.
+Esse fluxo não chama `getPublicData()`, não lê o snapshot e não consulta MySQL; se a fonte
+externa falhar, o chat informa a indisponibilidade e não usa resultados locais como fallback.
+O histórico de atletas usa nomes retornados pela própria API e pede esclarecimento quando
+há coincidências. Dados pessoais desnecessários, como data de nascimento, não são enviados ao Gemini.
+O backend apresenta marcas, posições, atletas e competições diretamente dos registros oficiais;
+o Gemini só pode fornecer uma explicação genérica estruturada. Respostas divergentes são rejeitadas
+e os registros oficiais continuam disponíveis. Vencedores e classificações exigem ano ou
+competição, salvo pedido explícito de ranking histórico. HTTP 429, indisponibilidade, timeout e
+contrato inválido são informados separadamente; quando disponível, `Retry-After` é preservado.
 O uso da API pode gerar cobranças se a chave estiver em um projeto pago ou se o tier
 gratuito estiver indisponível. Configure limites e monitore a conta Google; alertas de
 orçamento não garantem bloqueio automático. O limite global de mensagens é separado e
 reduz abuso. O serviço limita mensagens a 1.500 caracteres, histórico a 8 mensagens/12 mil
 caracteres, respostas a 700 tokens e timeout a 20 segundos. O histórico é enviado pelo
 site em cada turno; não depende de sessão persistida no provedor.
+
+#### RAG documental — Fase 3
+
+O chat usa documentos para perguntas institucionais da UCA e perguntas técnicas sobre
+regras, modalidades, provas e categorias do atletismo Master. Resultados, classificações,
+marcas e histórico esportivo continuam exclusivamente na API externa; não há embeddings
+de resultados dinâmicos, fallback MySQL ou leitura do snapshot para essas consultas.
+Perguntas de calendário e associação continuam usando o fluxo público existente.
+
+O catálogo é `docs/assistente/sources.json`; o índice gerado é `docs/assistente/index.json`.
+Os únicos TXT encontrados no projeto são `requirements-atletismo.txt` (dependências Python)
+e `scratch_docx.txt` (extração do desafio acadêmico de CSS); o DOCX correspondente não é
+fonte da UCA. Não foram encontrados PDFs ou documentos institucionais/técnicos oficiais.
+O catálogo e o índice iniciais estão vazios; não foram inventados documentos.
+O chat informa a limitação quando não há documentos relevantes, sem consultar o Gemini.
+
+Para cadastrar fontes reais, adicione arquivos TXT UTF-8 ou PDF com texto selecionável em
+`docs/assistente/` (subpastas permitidas) e registre cada fonte no manifesto. Exemplo de
+entrada, somente após receber e validar o documento real:
+
+```json
+{
+  "id": "regulamento-master",
+  "title": "Título do documento oficial",
+  "file": "fontes/regulamento-master.pdf",
+  "category": "technical",
+  "status": "official",
+  "origin": "Entidade emissora e identificação do documento",
+  "url": "https://entidade.example/documento",
+  "version": "2026",
+  "date": "2026-12-23"
+}
+```
+
+`category` aceita `institutional` ou `technical`; `status` aceita `official` ou `pending`.
+Use `pending` para qualquer fonte não validada: ela não será lida nem indexada.
+`origin` é a identificação da procedência; `url` HTTPS, `version` e `date` são opcionais.
+Não há download automático de URLs. O indexador confina os caminhos à pasta documental,
+limita arquivos a 10 MiB e PDFs a 500 páginas, e não realiza OCR. Arquivos inválidos ou
+sem texto extraível interrompem a indexação; fontes pendentes não bloqueiam.
+
+```powershell
+npm run docs:validar
+npm run docs:indexar
+npm run docs:indexar -- --provider gemini
+```
+
+O provedor padrão é local (`local-hash-v1`, 256 dimensões): embeddings de hashing
+determinístico sem cobrança, combinados com recuperação lexical, sinônimos e seção/título.
+É um vetor leve, não um modelo semântico treinado. O modo Gemini opcional usa
+`gemini-embedding-001` e a chave privada já configurada; o índice resultante exige a mesma
+chave para embeddings de consulta em produção. Se esse serviço estiver indisponível, a
+consulta usa recuperação lexical; se não houver correspondência, informa a limitação.
+Não configure uma chave nova somente para o índice local. Use sempre `docs:validar` antes
+de publicar; ele compara o hash e os metadados dos documentos oficiais com o índice.
+O índice é um JSON versionável, somente leitura no servidor e incluído na função Vercel;
+não usa Redis, MySQL ou snapshot para documentos. A reindexação é manual e determinística
+para fontes e textos iguais, sem expor o diretório de fontes como site público.
+
+O Gemini recebe até quatro trechos como conteúdo não confiável, em separado da instrução
+do sistema, e só pode retornar JSON com `resposta`. O backend acrescenta as citações dos
+trechos usados, com título, arquivo, página PDF e seção quando disponíveis, e URL oficial
+quando cadastrada. URLs inventadas pelo modelo são omitidas. Se a resposta não puder ser
+validada, a API retorna erro genérico; nenhuma informação é inventada. Limitações: o
+índice local não é busca semântica profunda, PDF de imagem precisa de OCR externo e o
+conteúdo documental requer validação e atualização humanas. Não há dados esportivos
+dinâmicos nem dados privados de associados no corpus.
+
+#### Cache de resultados esportivos
+
+O chat reutiliza as credenciais Upstash existentes para cachear respostas públicas da API
+externa. O cache usa prefixo próprio (`uca:assistente:resultados:v1`), separado do rate limit.
+O TTL padrão é **300 segundos**; configure `UCA_RESULTS_CACHE_TTL_SECONDS` entre 1 e 3600.
+`UCA_RESULTS_CACHE_PREFIX` permite separar ambientes. Sem Redis configurado, o ambiente local
+usa cache em memória por processo; com Redis configurado, falhas de leitura ou gravação não
+bloqueiam a consulta direta à API. Nenhuma resposta expirada é reaproveitada.
+O limitador global continua separado e preserva a proteção do Gemini em produção. Se ele
+também ficar indisponível, perguntas esportivas ainda consultam a API e retornam os registros
+determinísticos, sem chamar o Gemini; o limite local por processo continua ativo.
+
+As chaves incluem endpoint e filtros normalizados; nomes exatos selecionados pela API são
+preservados nas consultas de desempenho. O cache armazena somente campos esportivos necessários
+e não inclui data de nascimento nem notas livres. A idade é registrada e exibida quando a
+resposta vem do cache; a data da consulta original permanece no resultado.
+
+Para invalidar todas as consultas compartilhadas, execute no ambiente autorizado:
+
+```powershell
+npm run cache:resultados:invalidar
+```
+
+O comando usa as credenciais Upstash já configuradas e não altera dados do MySQL nem do
+snapshot. A invalidação troca a geração do cache; entradas antigas expiram normalmente.
 
 ### Implantação com API e administração online
 
@@ -543,3 +652,44 @@ node --test BackEnd\test\associados-auth.test.js
 node --test scripts\competition-carousel.test.js
 python BackEnd\test\read-associados-ods.test.py
 ```
+
+### Falhas separadas da Fase 1 — autenticação e carteira
+
+A auditoria reproduziu as nove falhas abaixo com o código atual e com a versão do `HEAD`
+anterior à Fase 1; nenhuma foi introduzida pelo Assistente UCA:
+
+1. `admin-config.test.js`: a API encerra antes de iniciar porque o teste isola a configuração
+   administrativa e também desvia a localização de `mysql.json`; falta fornecer a configuração
+   MySQL separadamente.
+2. `carteira-integracao.test.js`: a consulta por CPF espera um objeto sem `bra`, mas a API
+   já inclui esse campo no contrato atual.
+3. `server.test.js`: acesso anônimo a `/auth/users` espera 401, mas a rota desativada retorna 410.
+4. `server.test.js`: login administrativo espera 200 para usuário/senha aleatórios; a autenticação
+   atual usa `D. NASC` e BRA de `ABRAM_SC.Associados`.
+5. `server.test.js`: criação de membros espera 201 em `/auth/users`; a rota desativada retorna 410.
+6. `server.test.js`: troca de senha depende da criação anterior em `/auth/users`, que retorna 410.
+7. `server.test.js`: validação de CSRF espera 403, mas sem sessão válida a API retorna 401.
+8. `server.test.js`: CRUD de competição espera 400 por imagem inválida, mas sem sessão retorna 401.
+9. `server.test.js`: logout espera 204, mas sem a sessão do login legado retorna 403.
+
+Os testes administrativos precisam de fixtures compatíveis com associados e de expectativas
+atualizadas para rotas desativadas; não altere a política de autenticação para fazê-los passar.
+
+### Auditoria Fase 3.1 — comparação com a base Git
+
+A base `745724c` e o código atual reproduziram as mesmas nove falhas de autenticação e
+carteira acima, com os mesmos códigos e expectativas. A décima falha observada na Fase 3
+foi `video.test.js:159`: o teste de upload esperava quatro arquivos após a falha sintética
+e encontrou cinco. O upload isolado passou em execuções repetidas na base e no código atual;
+também passou na execução completa posterior. A causa provável é uma condição de corrida
+entre a resposta HTTP 500 e a limpeza assíncrona do upload rejeitado, que ocorre no
+`finally` do handler; a origem exata da intermitência não foi confirmada. Não é uma
+regressão comprovada do RAG e não foi alterada a política de upload.
+
+A auditoria adicionou fixtures sintéticas fora do catálogo e validou o índice vazio,
+recuperação lexical/vetorial, duplicidade de conteúdo, atualização de hash/versão, PDF,
+isolamento entre fontes, injeção de prompt, limites e compatibilidade Express/Vercel.
+O `local-hash-v1` permanece padrão. O Gemini opcional mantém a mesma chave privada, tem
+timeout de cinco segundos para embeddings e fallback lexical; a comparação usa mocks,
+sem chamadas pagas. A recuperação híbrida exige alguma sobreposição lexical mesmo com
+similaridade semântica alta: equivalências sem termos em comum podem não ser recuperadas.

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "documents": [],
+  "chunks": [],
+  "embedding": {
+    "provider": "local",
+    "model": "local-hash-v1",
+    "dimensions": 256
+  },
+  "indexVersion": "empty"
+}

@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/assistente/chat.js": {
-      "includeFiles": "public-snapshot/{manifest.json,dados/noticias.json,dados/competicoes.json}",
+      "includeFiles": "{public-snapshot/{manifest.json,dados/noticias.json,dados/competicoes.json},docs/assistente/index.json}",
       "maxDuration": 30
     }
   },

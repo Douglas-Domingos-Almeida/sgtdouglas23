@@ -40,7 +40,7 @@ test('função Vercel lê somente os dois JSONs públicos com manifesto íntegro
   assert.throws(() => readAssistantPublicData(directory), /Integridade inválida/);
   assert.throws(() => readPublicSnapshotCollections(directory, ['depoimentos'], { checkAge: false }), /ausente/);
   const vercel = JSON.parse(await fs.readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.equal(vercel.functions['api/assistente/chat.js'].includeFiles, 'public-snapshot/{manifest.json,dados/noticias.json,dados/competicoes.json}');
+  assert.equal(vercel.functions['api/assistente/chat.js'].includeFiles, '{public-snapshot/{manifest.json,dados/noticias.json,dados/competicoes.json},docs/assistente/index.json}');
 });
 
 test('ambiente local carrega .env.local sem sobrescrever variáveis existentes', async (t) => {

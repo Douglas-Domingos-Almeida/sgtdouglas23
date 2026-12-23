@@ -7,7 +7,8 @@
   <meta name="uca-carteira-api-base" content="">
   <title>Projeto UCA</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23c8102e%22/%3E%3Ctext x=%2232%22 y=%2242%22 text-anchor=%22middle%22 font-family=%22Arial,sans-serif%22 font-size=%2224%22 font-weight=%22700%22 fill=%22white%22%3EUCA%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style-modern.css?v=20261215-book-rotation-right-15">
+  <link rel="stylesheet" href="css/style-modern.css?v=20261221-uca-emblem-scale">
+  <link rel="stylesheet" href="css/central-desempenho.css">
 </head>
 <body>
   <header class="site-header site-header--home site-header--frame-one">
@@ -516,7 +517,7 @@
     </div>
   </main>
 
-  <main class="page-home page__view page" data-view="home" aria-hidden="false">
+  <main class="page-home page__view page" data-view="home" aria-hidden="false" tabindex="-1">
     <section class="transformar-uniao" aria-labelledby="transformar-uniao-title">
       <video
         class="transformar-uniao__imagem"
@@ -555,6 +556,62 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="uca-performance" id="central-desempenho" aria-labelledby="uca-performance-title">
+      <header class="uca-performance__header">
+        <div class="uca-performance__brand">
+          <span>Projeto UCA</span>
+          <span>Central de desempenho</span>
+        </div>
+        <a class="uca-performance__home" href="#">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></svg>
+          Início
+        </a>
+      </header>
+
+      <div class="uca-performance__content">
+        <svg class="uca-performance__lines" viewBox="0 0 1200 760" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
+          <path d="M1010-70C760 30 1000 220 1250 140M1060-75C810 45 1060 240 1290 155M1110-75C865 70 1110 255 1340 170M1270 485C1130 540 1110 650 1220 820M-110 630C100 600 155 740 75 860M-125 650C80 620 120 745 42 865" />
+        </svg>
+        <div class="uca-performance__intro">
+          <h2 id="uca-performance-title">SEU DESEMPENHO. <span>SUA HISTÓRIA.</span></h2>
+          <p>Acompanhe resultados, compare marcas e descubra a evolução dos atletas.</p>
+        </div>
+
+        <div class="uca-performance__cards">
+          <article class="uca-performance__card uca-performance__card--ranking" aria-labelledby="uca-performance-ranking-title">
+            <div class="uca-performance__card-heading">
+              <svg class="uca-performance__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M20 10h24v15a12 12 0 0 1-24 0V10ZM20 15h-7v6a10 10 0 0 0 10 10m21-16h7v6a10 10 0 0 1-10 10M32 37v11m-10 6h20m-17-6h14l3 6H19l3-6ZM32 15l2 5 5 .4-4 3 1.4 5-4.4-2.8-4.4 2.8 1.4-5-4-3 5-.4 2-5Z"/>
+                <path d="M10 29C2 36 6 48 14 52M8 36l-2 8 6 3m-2-8 3 7m41-17c8 7 4 19-4 23m6-16 2 8-6 3m2-8-3 7"/>
+              </svg>
+              <h3 id="uca-performance-ranking-title">RANKING</h3>
+            </div>
+            <p>Consulte classificações e melhores marcas por ano, prova, gênero e categoria.</p>
+            <a class="uca-performance__action" href="#resultado-ranking" data-route="resultado-ranking">
+              <span>ACESSAR RANKING</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+            </a>
+          </article>
+
+          <article class="uca-performance__card uca-performance__card--history" aria-labelledby="uca-performance-history-title">
+            <div class="uca-performance__card-heading">
+              <svg class="uca-performance__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M8 55V43h10v12m8 0V32h10v23m8 0V20h10v35M6 55h52M10 32l15-12 12 5L53 9"/><circle cx="10" cy="32" r="3"/><circle cx="25" cy="20" r="3"/><circle cx="37" cy="25" r="3"/><circle cx="53" cy="9" r="3"/>
+              </svg>
+              <h3 id="uca-performance-history-title">HISTÓRICO <span>DE ATLETAS</span></h3>
+            </div>
+            <p>Pesquise atletas e acompanhe a evolução de suas marcas.</p>
+            <a class="uca-performance__action" href="#resultado-historico" data-route="resultado-historico">
+              <span>ACESSAR HISTÓRICO</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+            </a>
+          </article>
+        </div>
+      </div>
+
+      <footer class="uca-performance__footer">Projeto UCA <span aria-hidden="true">•</span> Resultados e desempenho esportivo</footer>
     </section>
 
     <section class="news-section" id="atualizacoes">
@@ -1408,10 +1465,11 @@
     </section>
   </main>
 
-  <main class="page-athlete-profile page__view page__view--hidden page athlete-profile__flip-scene" data-view="perfil" aria-hidden="true">
+  <main class="page-athlete-profile page__view page__view--hidden page athlete-profile__flip-scene" data-view="perfil" aria-hidden="true" tabindex="-1">
     <div class="athlete-profile__card" aria-label="Ranking de atletas">
       <form class="athlete-profile__form" role="search" aria-label="Pesquisa de atletas">
         <div class="athlete-profile__panel" data-panel="filters">
+          <a class="button button--secondary athlete-profile__home-link" href="#home" data-route="home">Voltar à Página Inicial</a>
           <fieldset class="athlete-profile__filters">
             <legend>RANKING</legend>
             <div class="athlete-profile__filter-grid">
@@ -1462,6 +1520,7 @@
 
       <section class="athlete-profile__history athlete-profile__panel athlete-profile__panel--hidden" data-panel="history" aria-labelledby="athlete-history-title" hidden>
         <h2 id="athlete-history-title">HISTÓRICO</h2>
+        <a class="button button--secondary athlete-profile__home-link" href="#home" data-route="home">Voltar à Página Inicial</a>
         <div class="athlete-profile__history-toolbar">
           <div class="athlete-profile__history-search">
             <label for="history-athlete-search">Procure um atleta</label>
