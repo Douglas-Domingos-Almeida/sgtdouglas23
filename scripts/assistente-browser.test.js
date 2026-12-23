@@ -2,14 +2,25 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 
-const project = new URL('../', import.meta.url);
+const project = fileURLToPath(new URL('../', import.meta.url));
 const photoPath = new URL('../examples/assets/editorial-video/bill-collins.jpg', import.meta.url);
-const base = 'http://127.0.0.1:4178';
+let base;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function availablePort() {
+  const listener = createNetServer();
+  await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
 
 async function wait(check, timeout = 12000) {
   const end = Date.now() + timeout;
@@ -86,13 +97,15 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   if (!chrome) return t.skip('Chrome/Chromium não encontrado.');
   const temporary = await mkdtemp(join(tmpdir(), 'uca-photo-browser-'));
   const profile = join(temporary, 'profile');
-  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '4178', '--strictPort'], { cwd: project, stdio: 'ignore' });
+  const vite = await createServer({ root: project, server: { host: '127.0.0.1', port: await availablePort(), strictPort: true } });
+  await vite.listen();
+  base = `http://127.0.0.1:${vite.httpServer.address().port}`;
   const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   let cdp;
   t.after(async () => {
     cdp?.close();
     if (browser.exitCode === null) browser.kill();
-    if (vite.exitCode === null) vite.kill();
+    await vite.close();
     await delay(250);
     await rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
@@ -116,6 +129,20 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   });
   const runtimeErrors = [];
   cdp.events.set('Runtime.exceptionThrown', ({ exceptionDetails }) => runtimeErrors.push(exceptionDetails.exception?.description || exceptionDetails.text));
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const original = window.fetch;
+    window.__ucaChat = { calls: [], mode: 'success' };
+    window.fetch = (url, options) => {
+      if (String(url).endsWith('/api/assistente/chat')) {
+        window.__ucaChat.calls.push({ url, body: JSON.parse(options.body) });
+        const mode = window.__ucaChat.mode;
+        if (mode === 'pending') return new Promise(() => {});
+        if (mode === 'error') return Promise.resolve(new Response(JSON.stringify({ message: 'Serviço temporariamente indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
+        return Promise.resolve(new Response(JSON.stringify({ message: 'Resposta de teste da UCA' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return original(url, options);
+    };
+  })()` });
   await cdp.send('Page.navigate', { url: base });
   try {
     await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__launcher'))`), 30000);
@@ -181,7 +208,7 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
     assert.ok(result.logo >= (height <= 520 ? 44 : width <= 480 ? 46 : 54), `${width}×${height}: escudo`);
     assert.ok(result.titleSize >= (width <= 480 || height <= 520 ? 19 : 22), `${width}×${height}: título`);
     assert.ok(result.titleFits && result.gap >= 9, `${width}×${height}: título e escudo precisam de espaço`);
-    assert.equal(result.status, 'Online');
+    assert.equal(result.status, 'Assistente virtual');
     assert.ok(result.close >= 44);
     assert.deepEqual(result.primary, { color: 'rgb(255, 255, 255)', background: 'rgb(122, 16, 43)', border: 'rgb(122, 16, 43)', icon: 'rgb(255, 255, 255)' });
     assert.deepEqual(result.secondary, { color: 'rgb(48, 39, 43)', background: 'rgb(255, 255, 255)', border: 'rgb(139, 129, 134)', icon: 'rgb(48, 39, 43)' });
@@ -222,8 +249,8 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   await wait(() => cdp.eval(`Boolean(document.querySelector('#uca-chat-name'))`));
   assert.equal(await text('.uca-chat__identification h3'), 'Olá! Seja bem-vindo!');
   assert.equal(await cdp.eval(`Boolean(document.querySelector('.uca-chat__composer'))`), false);
-  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__status').textContent.trim()`), 'Online');
-  assert.match(await text('.uca-chat__notice'), /atendimento ainda indisponível/i);
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__status').textContent.trim()`), 'Assistente virtual');
+  assert.match(await text('.uca-chat__notice'), /inteligência artificial/i);
   await button('Começar conversa');
   assert.match(await text('#uca-chat-name-error'), /nome completo/);
   await setName('Douglas');
@@ -240,7 +267,7 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
     'Resultados de competições', 'Calendário de eventos', 'Atletas e associações', 'Informações da UCA', 'Outras dúvidas sobre o atletismo master'
   ]);
   assert.equal(await cdp.eval(`document.querySelector('.uca-chat__send').disabled`), true);
-  assert.match(await text('.uca-chat__notice'), /Demonstração.*indisponível/);
+  assert.match(await text('.uca-chat__notice'), /não informe dados pessoais/i);
   await setMessage('  ');
   assert.equal(await cdp.eval(`document.querySelector('.uca-chat__send').disabled`), true);
   await setMessage('Pergunta por Enter');
@@ -251,6 +278,42 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   assert.equal(await text('.uca-chat__visitor-message'), 'Pergunta por Enter');
   assert.equal(await text('.uca-chat__message--visitor .uca-chat__message-name'), 'Douglas da Silva');
   assert.equal(await text('.uca-chat__avatar--visitor'), 'DS');
+  await wait(() => cdp.eval(`document.querySelector('.uca-chat__assistant-message')?.textContent === 'Resposta de teste da UCA'`));
+  assert.equal(await text('.uca-chat__assistant-message'), 'Resposta de teste da UCA');
+  assert.deepEqual(await cdp.eval(`window.__ucaChat.calls[0].body`), { message: 'Pergunta por Enter', history: [] });
+  await cdp.eval(`window.__ucaChat.mode = 'pending'`);
+  await setMessage('Segunda pergunta');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__messages [role=status]'))`));
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__send').disabled`), true);
+  await resetPage();
+  await click('.uca-chat__launcher');
+  await setName('Pessoa de Teste');
+  await button('Começar conversa');
+  await cdp.eval(`window.__ucaChat.mode = 'error'`);
+  await setMessage('Pergunta com erro');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__chat-error [role=alert]'))`));
+  assert.match(await text('.uca-chat__chat-error [role=alert]'), /temporariamente indisponível/);
+  await cdp.eval(`window.__ucaChat.mode = 'success'`);
+  await button('Tentar novamente');
+  await wait(() => cdp.eval(`document.querySelector('.uca-chat__assistant-message')?.textContent === 'Resposta de teste da UCA'`));
+  assert.equal(await cdp.eval(`window.__ucaChat.calls.length`), 2);
+  assert.equal(await cdp.eval(`document.querySelectorAll('.uca-chat__visitor-message').length`), 1);
+  assert.deepEqual(await cdp.eval(`window.__ucaChat.calls[1].body`), { message: 'Pergunta com erro', history: [] });
+  await setMessage('Terceira pergunta');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`window.__ucaChat.calls.length === 3`));
+  assert.deepEqual(await cdp.eval(`window.__ucaChat.calls[2].body.history`), [
+    { role: 'user', content: 'Pergunta com erro' }, { role: 'assistant', content: 'Resposta de teste da UCA' }
+  ]);
+  await resetPage();
+  await click('.uca-chat__launcher');
+  await setName('Douglas da Silva');
+  await button('Começar conversa');
+  await setMessage('Pergunta por Enter');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`document.querySelector('.uca-chat__assistant-message')?.textContent === 'Resposta de teste da UCA'`));
   await setMessage('Linha um');
   await cdp.eval(`document.querySelector('#uca-chat-message').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }))`);
   assert.equal(await cdp.eval(`document.querySelectorAll('.uca-chat__visitor-message').length`), 1);
@@ -414,6 +477,15 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   await button('Cancelar foto');
   assert.equal(await cdp.eval(`Boolean(document.querySelector('.uca-chat__preview'))`), false);
   assert.equal(await cdp.eval(`document.querySelector('.uca-chat__confirm').disabled`), true);
+  await resetPage();
+  await cdp.eval(`(() => { const meta = document.createElement('meta'); meta.name = 'uca-public-data'; meta.content = '/dados/'; document.head.append(meta); })()`);
+  await click('.uca-chat__launcher');
+  await setName('Visitante Público');
+  await button('Começar conversa');
+  await setMessage('Pergunta no site público');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`window.__ucaChat.calls.length === 1`));
+  assert.equal(await cdp.eval(`window.__ucaChat.calls[0].url`), `${base}/api/assistente/chat`);
   assert.equal(requests.filter((request) => request.method === 'POST' && request.url.startsWith(base)).length, 0);
   assert.deepEqual(runtimeErrors, []);
 });

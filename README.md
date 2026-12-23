@@ -198,23 +198,211 @@ Não são criados registros fictícios nem ocultados depoimentos adicionais.
 
 ### Site público somente para consulta
 
-Execute `npm run build:public` e publique somente a pasta `dist` no Vercel. Esse build
-lê o conteúdo do banco MySQL local e gera `dados/depoimentos.json`, `dados/competicoes.json`
-`dados/noticias.json`, `dados/videos.json` e `dados/fotos.json` com campos públicos permitidos. Notícias em rascunho ou agendadas
-para uma data futura, fontes editoriais de notícias e o banco completo não são incluídos.
+O site público usa um snapshot previamente exportado e validado. O MySQL continua sendo a
+fonte oficial, mas **não é acessado pelo build público**. Para atualizar o conteúdo:
+
+1. Em um ambiente autorizado com acesso ao MySQL e aos vídeos enviados, execute
+   `npm run snapshot:export`. O comando lê as cinco coleções existentes e grava
+   `public-snapshot/manifest.json`, `public-snapshot/dados/*.json` e as mídias locais
+   referenciadas. A exportação não cria tabelas nem migra o JSON legado silenciosamente.
+2. Revise os dados públicos e os arquivos gerados. A exportação é atômica: se uma coleção
+   ou mídia falhar, o snapshot anterior permanece intacto. Use `npm run snapshot:check`
+   para validar o manifesto e listar os caminhos exatos a versionar. O diretório
+   `public-snapshot/` não é ignorado; o `.gitignore` da raiz permite apenas o manifesto,
+   os cinco JSONs e mídias nos diretórios públicos permitidos. Temporários de exportação
+   são ignorados. Não use `git add .` para o snapshot.
+3. Execute `npm run build:public` e publique somente `dist`. O build aceita
+   `UCA_PUBLIC_SNAPSHOT_DIR` para usar outro diretório de snapshot; sem ele, usa
+   `public-snapshot/` na raiz do projeto. O diretório deve estar presente no checkout do Vercel
+   ou ser fornecido pelo pipeline antes do build. Inclua o snapshot público no commit de
+   publicação quando autorizado, ou configure um artefato equivalente no pipeline.
+4. A validade padrão é de **24 horas**, calculada pela data `generatedAt` do manifesto.
+   `UCA_PUBLIC_SNAPSHOT_MAX_AGE_HOURS=24` também está declarado no `vercel.json`; o código
+   mantém o mesmo padrão se a variável não estiver disponível. Valores inválidos ou vazios
+   e limites maiores que 24 horas falham explicitamente. O build nunca consulta o banco nem usa dados antigos ou vazios
+   como fallback. Snapshot ausente, inválido, adulterado ou com mídia ausente falha explicitamente.
+   Gere novamente imediatamente antes do commit/push de publicação; a data do commit não
+   substitui a data de exportação.
+
+Os JSONs são `dados/depoimentos.json`, `dados/competicoes.json`, `dados/noticias.json`,
+`dados/videos.json` e `dados/fotos.json`. O manifesto contém origem, data, contagens e hashes;
+não contém credenciais. Seu hash próprio detecta alterações acidentais no manifesto; a
+integridade de origem depende do artefato confiável e do Git. Notícias em rascunho ou agendadas para uma data futura, fontes
+editoriais e o banco completo não são incluídos.
 
 O site lê essa cópia sem conectar à API local. Login e cadastros ficam desabilitados;
 alterações locais só aparecem online após executar o build novamente e republicar.
 No cadastro de notícias local, **Gerenciamento de Notícias** permite editar ou excluir
 publicações e notícias agendadas. A edição mantém o endereço da notícia; a exclusão
 exige confirmação. Essas alterações também exigem nova publicação do site estático.
-Os arquivos de vídeos enviados são copiados para `dist/video-files`; o build falha
-se algum arquivo associado estiver ausente. Faça backup do diretório de uploads
+Os arquivos de vídeos enviados são copiados para `public-snapshot/video-files` na exportação
+e depois para `dist/video-files`. O build falha se algum arquivo associado estiver ausente.
+Faça backup do diretório de uploads
 junto com o banco MySQL e verifique os limites de armazenamento da hospedagem.
 Uma notícia agendada requer novo build depois da data de publicação.
 Revise os registros públicos antes de publicar: eles poderão ser lidos por qualquer visitante.
 Use `npm run build` para a versão que continua conectada à API, e `npm run dev`
-para editar localmente. Valide o exportador com `npm run test:public`.
+para editar localmente. Valide o exportador e o build público com `npm run test:public`.
+No Vercel, o build automático não precisa de `MYSQL_PASSWORD` nem de acesso ao MySQL.
+As credenciais ficam somente no ambiente autorizado de exportação; nunca as versione.
+
+O manifesto e os cinco JSONs são necessários no checkout do Vercel: o build valida todas
+as coleções e a função do assistente inclui no pacote o manifesto e os JSONs de notícias e
+competições. A função verifica o manifesto, os hashes, as contagens e os campos públicos
+dessas duas coleções, sem exigir as outras três nem o MySQL. A validade de 24 horas continua
+obrigatória no build e em `snapshot:check`; a função não expira o artefato imutável já
+publicado a cada 24 horas, pois isso desligaria o chat sem novo deploy. Para atualizar o
+conteúdo, gere e publique um novo snapshot; não há fallback para dados ausentes ou adulterados.
+
+### Assistente UCA com IA
+
+O chat usa a API Gemini do Google AI Studio por meio do backend; a chave nunca é enviada ao navegador
+nem incluída no build. Crie a chave em [Google AI Studio → API Keys](https://aistudio.google.com/apikey)
+e configure-a no servidor:
+
+```powershell
+$env:GEMINI_API_KEY = 'sua-chave'
+npm run dev
+```
+
+O SDK oficial `@google/genai` é instalado na raiz com `npm ci` (Node.js 22 ou superior). Para configurar
+localmente, copie `.env.example` para `.env.local` somente se o arquivo ainda não existir:
+
+```powershell
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm run dev
+```
+
+O comando `npm run dev` carrega `.env.local` automaticamente. Variáveis já definidas no
+terminal têm precedência e não são sobrescritas. Também é possível definir a chave no
+PowerShell como no exemplo acima. `.env` e `.env.local` são ignorados pelo Git; não
+compartilhe seus conteúdos. A chave não é necessária no build.
+
+Para configurar o Gemini sem exibir a chave, execute no terminal interativo do VS Code:
+
+```powershell
+npm run gemini:setup
+npm run gemini:setup -- --check
+npm run gemini:setup -- --model-only
+```
+
+O comando solicita a chave com entrada oculta e salva somente `GEMINI_API_KEY` e
+`GEMINI_MODEL` em `.env.local`, preservando as credenciais Upstash e demais variáveis.
+`GOOGLE_API_KEY` também é aceito como alternativa no ambiente. O modelo padrão é
+`gemini-3.5-flash-lite`. O identificador anterior `gemini-2.5-flash` permanece
+compatível como alias, mas o Google o descontinuou e o serviço usa explicitamente o substituto oficial.
+Somente esses dois identificadores são aceitos, para evitar trocar acidentalmente para
+um modelo pago. `--replace` permite substituir uma chave existente. `--check` inicializa
+o SDK e verifica a presença da chave sem fazer chamadas pagas. `--model-only` salva o
+modelo sem exigir a chave nem alterar credenciais existentes.
+
+O [tier gratuito do Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing)
+oferece entrada e saída sem cobrança, com limites e uso de conteúdo para melhorar os
+produtos Google. Use uma chave/projeto no tier gratuito; a aplicação não pode detectar
+ou alterar o faturamento da sua conta Google. Projetos importados podem exigir
+verificação. Não habilite ferramentas pagas, faturamento ou modelos diferentes se o
+objetivo for não gastar nada. Uma resposta real só pode ser confirmada após autorização
+explícita e com a chave configurada.
+
+O backend local e a função Vercel compartilham o serviço independente
+`BackEnd/assistente-service.js`; ambos expõem `POST /api/assistente/chat`.
+O modelo padrão é `gemini-3.5-flash-lite` ([documentação oficial](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)).
+`GEMINI_MODEL` aceita também `gemini-2.5-flash` como alias do substituto.
+Valores vazios ou somente espaços usam o padrão. A rota exige
+origem autorizada e mantém 10 mensagens por minuto por endereço de rede por instância.
+Em produção na Vercel, configure `GEMINI_API_KEY`
+como variável privada de ambiente e opcionalmente `GEMINI_MODEL` e `APP_ORIGIN`
+(origem pública exata, por exemplo `https://uca.example.org`). A função usa a mesma origem
+do site por padrão e inclui o manifesto e os JSONs públicos de notícias e competições;
+não conecta ao MySQL nem exige sua senha no build. `UCA_ASSISTENTE_API_BASE` é opcional
+e só deve ser usado no build para uma origem HTTPS separada, sem caminho; nesse caso
+configure também `APP_ORIGIN` da API. Nunca use `VITE_GEMINI_API_KEY`.
+
+Para a proteção global, crie um banco [Upstash Redis](https://upstash.com/docs/redis/features/restapi)
+e configure `UPSTASH_REDIS_REST_URL` (HTTPS) e `UPSTASH_REDIS_REST_TOKEN` (privado).
+Não é necessário instalar um SDK: a função usa a API REST nativa e um script Lua atômico
+de janela deslizante de 60 segundos. O limite global padrão é 10 mensagens por minuto
+entre todas as instâncias e visitantes; `UCA_CHAT_GLOBAL_LIMIT` pode ajustá-lo. Há também
+um limite compartilhado de 10 por endereço (`UCA_CHAT_IP_LIMIT`). `UCA_CHAT_RATE_PREFIX`
+opcional separa ambientes, por exemplo `uca:assistente:producao` e `uca:assistente:preview`.
+Em produção, ausência, erro ou resposta inválida do Redis bloqueia chamadas ao Gemini
+com HTTP 503; o limite atingido retorna 429 com `Retry-After`. O modo local sem
+`NODE_ENV=production` mantém somente o limite local e não exige Redis.
+O [Vercel Firewall](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+pode acrescentar proteção por IP, mas não substitui o controle atômico global.
+Consulte os [preços do Upstash Redis](https://upstash.com/pricing/redis): o plano gratuito
+tem limites e o plano por uso é cobrado por comandos; confira a conta e os custos antes de
+habilitar. A aplicação não cria a conta nem configura os segredos.
+
+#### Provisionar Upstash pelo terminal
+
+A [Developer API oficial](https://upstash.com/docs/devops/developer-api/introduction)
+permite listar, criar e consultar bancos de contas nativas Upstash. O projeto fornece
+um assistente local, sem instalar SDK ou CLI:
+
+```powershell
+npm run upstash:setup -- --help
+npm run upstash:setup -- --regions
+npm run upstash:setup -- --list
+npm run upstash:setup -- --create --region sa-east-1
+npm run upstash:setup -- --verify
+```
+
+Crie sua conta no [console Upstash](https://console.upstash.com) e uma chave em
+**Account > Developer API**, com permissão **Read/Write**. Contas criadas por
+plataformas terceiras, como Vercel, não são compatíveis com essa API de gerenciamento;
+nesse caso, use o console para criar o banco manualmente. O comando pede e-mail e
+chave no terminal; a chave não aparece ao digitar e não é salva. Também aceita
+`UPSTASH_EMAIL` e `UPSTASH_API_KEY` no ambiente do processo. O nome fixo é
+`assistente-uca`; a região padrão é `sa-east-1` (São Paulo), com outras regiões
+oficiais disponíveis em `--regions`. O script reutiliza um banco existente de mesmo nome
+e região, confirma a criação gratuita e **nunca solicita plano pago**. Se o gratuito
+não estiver disponível, ele interrompe sem escolher outro plano.
+
+Se preferir criar manualmente, use **Redis > Create Database** no console e depois:
+
+```powershell
+npm run upstash:setup -- --configure --verify
+```
+
+O comando solicita a URL HTTPS REST e o token sem exibi-lo; também pode ler
+`UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` já definidos no terminal.
+Somente essas duas credenciais REST são gravadas em `.env.local`, com permissão restrita
+e preservação das demais variáveis. Credenciais existentes só são substituídas após
+confirmação, ou com `--replace`. O token REST não é exibido em logs nem salvo em
+arquivos versionados. Se a conta ocultar credenciais na Developer API, obtenha URL e
+token no console e use `--configure`. Com `--configure --verify` ou `--create --verify`,
+a conexão é validada antes de salvar; se `PING` falhar, a configuração anterior é
+preservada. A verificação faz apenas `PING` no endpoint REST do Upstash; o projeto não
+chama o Gemini durante essa configuração. Na entrada manual, informe a URL completa
+com `https://`; tokens inválidos, sem permissão ou falhas de conexão não alteram
+`.env.local` e retornam erro sem exibir a credencial.
+
+Na Vercel, abra o projeto em **Settings > Environment Variables** e adicione
+`UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` como variáveis privadas/sensíveis.
+Use a URL **HTTPS REST** e o token do banco Upstash, não a URL TCP nem uma credencial
+do navegador. Selecione os ambientes necessários (Production e, se desejar, Preview);
+use prefixos distintos caso não queira compartilhar os contadores entre eles. Salve e
+faça um novo deploy quando for publicar para aplicar as variáveis. Não use `VITE_` para
+segredos, não versione valores reais e não envie credenciais pelo chat.
+
+Para publicar, atualize o snapshot com `npm run snapshot:export` em ambiente autorizado,
+execute `npm run snapshot:check` e `npm run build:public`; publique a saída estática e a
+função Vercel. `npm run test:assistente` e `npm run test:assistente:browser` validam a
+integração com mocks e a interface no Chrome, sem chamadas pagas. Para testar em produção,
+abra o chat, informe nome e sobrenome e envie uma pergunta após configurar a chave.
+
+O chat envia apenas mensagens e histórico recente da conversa; não envia nome ou fotografia
+do perfil. O servidor fornece notícias publicadas e competições públicas como referência;
+não acessa dados privados de associados. A função `getPublicData` pode receber documentos
+oficiais públicos no futuro, sem conceder acesso do modelo ao banco. Sem chave, a API
+retorna indisponibilidade e o chat permite tentar novamente depois da configuração.
+O uso da API pode gerar cobranças se a chave estiver em um projeto pago ou se o tier
+gratuito estiver indisponível. Configure limites e monitore a conta Google; alertas de
+orçamento não garantem bloqueio automático. O limite global de mensagens é separado e
+reduz abuso. O serviço limita mensagens a 1.500 caracteres, histórico a 8 mensagens/12 mil
+caracteres, respostas a 700 tokens e timeout a 20 segundos. O histórico é enviado pelo
+site em cada turno; não depende de sessão persistida no provedor.
 
 ### Implantação com API e administração online
 
@@ -225,7 +413,7 @@ para editar localmente. Valide o exportador com `npm run test:public`.
 - `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`: conexão com o banco MySQL de conteúdo (padrões: `127.0.0.1`, `3306`, `uca`, `uca_app`; a senha é obrigatória por variável ou pelo arquivo `mysql.json`).
 - `UCA_MYSQL_CONFIG_FILE`: opcional, caminho para o arquivo local de configuração do MySQL.
 - `UCA_VIDEO_STORAGE_DIR`: opcional, diretório persistente para arquivos de vídeo enviados;
-  use o mesmo diretório na API e no `build:public`.
+  use o mesmo diretório na API e em `snapshot:export`.
 - `MYSQL_TABLE_PREFIX`: opcional, prefixo dos nomes das tabelas (usado pelos testes para isolar dados).
 
 Configure `uca-api-base` nos dois documentos HTML para a origem HTTPS da API, e configure o proxy reverso para encaminhar essa origem à API local na porta definida. A origem da API deve ser same-site com o site para que os cookies `SameSite=Strict` funcionem. Mantenha a API não exposta diretamente à Internet; use HTTPS, proxy reverso, limites de requisição e controles operacionais apropriados.

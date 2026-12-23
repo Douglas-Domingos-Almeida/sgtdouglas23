@@ -2,8 +2,10 @@ import { fork, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { getDevOrigin, getCarteiraDevEnvironment } from './dev-origin.js';
+import { loadDevEnvironment } from './dev-environment.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+loadDevEnvironment(root);
 const backendRoot = path.join(root, 'BackEnd');
 const argumentsList = process.argv.slice(2);
 const carteiraEnvironment = getCarteiraDevEnvironment(argumentsList);

@@ -3,21 +3,31 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "node scripts/dev.js",
     "dev:carteira": "node scripts/dev.js --carteira",
     "admin:setup": "node BackEnd/scripts/setup-admin.js",
     "mysql:setup": "node BackEnd/scripts/setup-mysql.js",
+    "upstash:setup": "node scripts/upstash-setup.js",
+    "test:upstash": "node --test scripts/upstash-setup.test.js",
+    "gemini:setup": "node scripts/gemini-setup.js",
+    "test:gemini": "node --test scripts/gemini-setup.test.js",
     "build": "vite build",
     "build:public": "vite build --mode public-snapshot",
+    "snapshot:export": "node scripts/export-public-snapshot.js",
+    "snapshot:check": "node scripts/check-public-snapshot.js",
     "typecheck": "tsc --noEmit",
-    "test:assistente": "node --test scripts/assistente-profile.test.js",
+    "test:assistente": "node --test scripts/assistente-profile.test.js scripts/assistente-config.test.js BackEnd/test/assistente-api.test.js scripts/upstash-setup.test.js scripts/gemini-setup.test.js",
     "test:assistente:browser": "node --test scripts/assistente-browser.test.js",
     "test:public": "node --test scripts/public-snapshot.test.js",
     "preview": "vite preview",
     "test": "npm run test:assistente && npm --prefix BackEnd test"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

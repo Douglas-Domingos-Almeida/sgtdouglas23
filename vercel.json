@@ -1,6 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm ci && npm --prefix BackEnd ci",
+  "installCommand": "npm ci",
   "buildCommand": "npm run build:public",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "functions": {
+    "api/assistente/chat.js": {
+      "includeFiles": "public-snapshot/{manifest.json,dados/noticias.json,dados/competicoes.json}",
+      "maxDuration": 30
+    }
+  },
+  "env": {
+    "UCA_PUBLIC_SNAPSHOT_MAX_AGE_HOURS": "24"
+  }
 }

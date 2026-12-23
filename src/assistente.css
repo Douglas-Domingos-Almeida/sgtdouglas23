@@ -138,6 +138,7 @@
 .uca-chat__header-button:focus-visible,
 .uca-chat__launcher:focus-visible,
 .uca-chat__send:focus-visible,
+.uca-chat__chat-error button:focus-visible,
 .uca-chat__composer textarea:focus-visible,
 .uca-chat__identification button:focus-visible,
 .uca-chat__identification input:focus-visible,
@@ -712,6 +713,43 @@
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.uca-chat__assistant-message {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--uca-burgundy-soft);
+  color: var(--uca-text);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.uca-chat__chat-error {
+  display: grid;
+  gap: 6px;
+  margin-left: 44px;
+  color: var(--uca-burgundy-dark);
+  font-size: 0.85rem;
+}
+
+.uca-chat__chat-error p { margin: 0; }
+
+.uca-chat__chat-error button {
+  width: fit-content;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--uca-burgundy);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--uca-burgundy-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .uca-chat__notice {

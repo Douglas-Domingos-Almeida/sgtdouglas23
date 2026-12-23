@@ -13,7 +13,38 @@ const topics = [
   'Outras dúvidas sobre o atletismo master'
 ];
 
-const demonstrationNotice = 'Demonstração: atendimento ainda indisponível. Suas mensagens ficam apenas nesta sessão.';
+const chatNotice = 'As perguntas são enviadas ao serviço de IA para atendimento. Não informe dados pessoais ou sensíveis.';
+const unavailableNotice = 'Atendimento indisponível neste site. Não é possível enviar perguntas no momento.';
+const chatErrorNotice = 'Não foi possível responder agora. Verifique sua conexão e tente novamente.';
+
+type ChatEntry = { id: number; role: 'user' | 'assistant'; text: string };
+
+function chatEndpoint() {
+  const dedicated = document.querySelector<HTMLMetaElement>('meta[name="uca-assistente-api-base"]')?.content.trim();
+  if (dedicated === '') return null;
+  const snapshot = Boolean(document.querySelector('meta[name="uca-public-data"]'));
+  const base = dedicated || (!snapshot ? document.querySelector<HTMLMetaElement>('meta[name="uca-api-base"]')?.content.trim() : '');
+  if (!base && snapshot) return new URL('/api/assistente/chat', document.baseURI).href;
+  if (!base) return null;
+  let url: URL;
+  try { url = new URL(base, document.baseURI); } catch { return null; }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+  return new URL('/api/assistente/chat', url.origin).href;
+}
+
+async function sendChat(endpoint: string, message: string, history: { role: 'user' | 'assistant'; content: string }[], signal: AbortSignal) {
+  const response = await fetch(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ message, history }), signal
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(typeof error?.message === 'string' ? error.message : chatErrorNotice);
+  }
+  const result = await response.json();
+  if (typeof result?.message !== 'string' || !result.message.trim()) throw new Error(chatErrorNotice);
+  return result.message;
+}
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -48,7 +79,12 @@ export function Avatar({ name, photo, assistant = false }: { name: string; photo
 
 export function AssistenteUca() {
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<{ id: number; text: string }[]>([]);
+  const [messages, setMessages] = useState<ChatEntry[]>([]);
+  const [pending, setPending] = useState(false);
+  const [chatError, setChatError] = useState('');
+  const [failedQuestion, setFailedQuestion] = useState('');
+  const historyRef = useRef<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const chatRequestRef = useRef<AbortController | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [profileShortcutVisible, setProfileShortcutVisible] = useState(false);
   const [name, setName] = useState('');
@@ -91,7 +127,7 @@ export function AssistenteUca() {
 
   useLayoutEffect(() => {
     if (messages.length && threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
-  }, [messages, isOpen]);
+  }, [messages, isOpen, pending, chatError]);
 
   useLayoutEffect(() => {
     if (draftPhoto && previewRef.current) {
@@ -151,6 +187,8 @@ export function AssistenteUca() {
     cameraRequestRef.current += 1;
     photoRequestRef.current += 1;
     cameraRef.current?.getTracks().forEach((track) => track.stop());
+    chatRequestRef.current?.abort();
+    chatRequestRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -327,13 +365,44 @@ export function AssistenteUca() {
     setPhotoError('');
   }
 
-  function sendMessage() {
-    const text = message.trim();
-    if (!visitor || !text) return;
-    const id = ++messageIdRef.current;
-    setMessages((current) => [...current, { id, text }]);
-    setMessage('');
+  async function sendMessage(retry = false) {
+    const text = retry ? failedQuestion : message.trim();
+    if (!visitor || !text || chatRequestRef.current || text.length > 1500) return;
+    const endpoint = chatEndpoint();
+    if (!endpoint) { setChatError(unavailableNotice); return; }
+    if (!retry) {
+      const id = ++messageIdRef.current;
+      setMessages((current) => [...current, { id, role: 'user', text }]);
+      setMessage('');
+    }
+    setChatError('');
+    setFailedQuestion('');
+    setPending(true);
+    const request = new AbortController();
+    chatRequestRef.current = request;
+    const timer = window.setTimeout(() => request.abort(), 25_000);
     inputRef.current?.focus();
+    try {
+      const reply = await sendChat(endpoint, text, historyRef.current, request.signal);
+      const id = ++messageIdRef.current;
+      setMessages((current) => [...current, { id, role: 'assistant', text: reply }]);
+      const history: { role: 'user' | 'assistant'; content: string }[] = [
+        ...historyRef.current, { role: 'user', content: text }, { role: 'assistant', content: reply }
+      ];
+      historyRef.current = history.slice(-8);
+      while (historyRef.current.length && historyRef.current.reduce((length, item) => length + item.content.length, 0) > 11000) historyRef.current.splice(0, 2);
+    } catch (error) {
+      if (chatRequestRef.current !== request) return;
+      setChatError(error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError')
+        ? chatErrorNotice : error instanceof Error ? error.message : chatErrorNotice);
+      setFailedQuestion(text);
+    } finally {
+      window.clearTimeout(timer);
+      if (chatRequestRef.current === request) {
+        chatRequestRef.current = null;
+        setPending(false);
+      }
+    }
   }
 
   return createPortal(
@@ -346,8 +415,8 @@ export function AssistenteUca() {
             </div>
             <div className="uca-chat__heading">
               <h2 id="uca-chat-title">Assistente UCA</h2>
-              <span className="uca-chat__status" title="Interface demonstrativa; atendimento indisponível"><span aria-hidden="true" />Online</span>
-              <p id="uca-chat-description" className="uca-chat__sr-only">Interface demonstrativa; atendimento ainda indisponível.</p>
+              <span className="uca-chat__status"><span aria-hidden="true" />Assistente virtual</span>
+              <p id="uca-chat-description" className="uca-chat__sr-only">Assistente virtual da UCA.</p>
             </div>
             <div className="uca-chat__header-actions">
               <button type="button" className="uca-chat__header-button" disabled aria-label="Menu indisponível nesta versão" title="Indisponível nesta versão">
@@ -470,11 +539,13 @@ export function AssistenteUca() {
                 </div>
                 <div className="uca-chat__messages" aria-live="polite" aria-relevant="additions">
                   {messages.map((entry) => (
-                    <div key={entry.id} className="uca-chat__message uca-chat__message--visitor">
-                      <Avatar name={visitor.name} photo={visitor.photo} />
-                      <div><span className="uca-chat__message-name">{visitor.name}</span><p className="uca-chat__visitor-message">{entry.text}</p></div>
+                    <div key={entry.id} className={`uca-chat__message${entry.role === 'user' ? ' uca-chat__message--visitor' : ''}`}>
+                      <Avatar assistant={entry.role === 'assistant'} name={entry.role === 'assistant' ? 'Assistente UCA' : visitor.name} photo={entry.role === 'user' ? visitor.photo : undefined} />
+                      <div><span className="uca-chat__message-name">{entry.role === 'assistant' ? 'Assistente UCA' : visitor.name}</span><p className={entry.role === 'user' ? 'uca-chat__visitor-message' : 'uca-chat__assistant-message'}>{entry.text}</p></div>
                     </div>
                   ))}
+                  {pending && <div className="uca-chat__message" role="status"><Avatar assistant name="Assistente UCA" /><div><span className="uca-chat__message-name">Assistente UCA</span><p className="uca-chat__assistant-message">Preparando a resposta…</p></div></div>}
+                  {chatError && <div className="uca-chat__chat-error"><p role="alert">{chatError}</p>{failedQuestion && <button type="button" onClick={() => { void sendMessage(true); }}>Tentar novamente</button>}</div>}
                 </div>
               </>
             )}
@@ -486,29 +557,30 @@ export function AssistenteUca() {
                 <Icon><path d="M3 3 21 12 3 21V3Z" fill="currentColor" stroke="none" /></Icon>
                 Começar conversa
               </button>
-              <p className="uca-chat__notice">Demonstração: atendimento ainda indisponível.</p>
+              <p className="uca-chat__notice">{chatEndpoint() ? 'Atendimento por inteligência artificial. Não informe dados pessoais.' : unavailableNotice}</p>
             </div>
           ) : (
             <>
-              <p id="uca-chat-notice" className="uca-chat__notice">{demonstrationNotice}</p>
-              <form className="uca-chat__composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+              <p id="uca-chat-notice" className="uca-chat__notice">{chatEndpoint() ? chatNotice : unavailableNotice}</p>
+              <form className="uca-chat__composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
                 <label className="uca-chat__sr-only" htmlFor="uca-chat-message">Sua pergunta</label>
                 <span className="uca-chat__composer-mark" aria-hidden="true"><Icon><circle cx="12" cy="12" r="9" /><path d="M8 14c1 3 7 3 8 0M8 9h.01M16 9h.01" /></Icon></span>
                 <textarea
                   id="uca-chat-message"
                   ref={inputRef}
                   rows={1}
+                  maxLength={1500}
                   value={message}
                   onChange={(event) => setMessage(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                     event.preventDefault();
-                    sendMessage();
+                    void sendMessage();
                   }}
                   placeholder="Digite sua pergunta..."
                   aria-describedby="uca-chat-notice"
                 />
-                <button type="submit" className="uca-chat__send" disabled={message.trim().length === 0} aria-label="Enviar mensagem" aria-describedby="uca-chat-notice">
+                <button type="submit" className="uca-chat__send" disabled={message.trim().length === 0 || pending || !chatEndpoint()} aria-label="Enviar mensagem" aria-describedby="uca-chat-notice">
                   <Icon><path d="m21 3-7.5 18-3.2-7.3L3 10.5 21 3ZM10.3 13.7 21 3" /></Icon>
                 </button>
               </form>

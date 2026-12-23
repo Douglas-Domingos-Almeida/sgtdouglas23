@@ -13,6 +13,8 @@ const { validateVideo, validateVideoDetails } = require('./video-validation');
 const { parseImageDataUrl } = require('./image-storage');
 const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
 const { getAllowedOrigins } = require('./origin-policy');
+const { createChatRouter } = require('./assistente-api');
+const { createUpstashLimiter } = require('./assistente-rate-limit');
 
 const server = jsonServer.create();
 const databasePath = process.env.DB_PATH
@@ -224,6 +226,16 @@ server.use((request, response, next) => {
   next();
 });
 server.use(jsonServer.defaults({ noCors: true, bodyParser: false }));
+server.use(createChatRouter({
+  apiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
+  model: process.env.GEMINI_MODEL,
+  allowedOrigin: (origin) => allowedOrigins.has(origin),
+  sharedLimiter: process.env.NODE_ENV === 'production' ? createUpstashLimiter(process.env) : undefined,
+  getPublicData: async () => {
+    const [news, competitions] = await Promise.all([dataStore.list('noticias'), dataStore.list('competicoes')]);
+    return { news: news.filter(isVisibleNews).map(publicNews), competitions };
+  }
+}));
 server.use(express.json({ limit: '3mb', strict: true }));
 
 server.use(async (request, response, next) => {
