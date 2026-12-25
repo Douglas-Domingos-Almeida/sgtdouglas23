@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +13,11 @@ import { createServer } from 'vite';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const photoPath = new URL('../examples/assets/editorial-video/bill-collins.jpg', import.meta.url);
+const require = createRequire(new URL('../BackEnd/package.json', import.meta.url));
+const express = require('express');
+const { createChatRouter } = require('./assistente-api.js');
+const { createChatService } = require('./assistente-service.js');
+const { createDocumentService } = require('./assistente-documentos.js');
 let base;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -136,6 +143,11 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
       if (String(url).endsWith('/api/assistente/chat')) {
         window.__ucaChat.calls.push({ url, body: JSON.parse(options.body) });
         const mode = window.__ucaChat.mode;
+        if (mode === 'document') return original(window.__ucaChat.documentEndpoint, options);
+        if (mode === 'scenario') {
+          const scenario = window.__ucaChat.scenario;
+          return new Promise((resolve) => setTimeout(() => resolve(new Response(JSON.stringify(scenario.body), { status: scenario.status, headers: { 'Content-Type': 'application/json' } })), 120));
+        }
         if (mode === 'pending') return new Promise(() => {});
         if (mode === 'error') return Promise.resolve(new Response(JSON.stringify({ message: 'Serviço temporariamente indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
         return Promise.resolve(new Response(JSON.stringify({ message: 'Resposta de teste da UCA' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -488,4 +500,89 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   assert.equal(await cdp.eval(`window.__ucaChat.calls[0].url`), `${base}/api/assistente/chat`);
   assert.equal(requests.filter((request) => request.method === 'POST' && request.url.startsWith(base)).length, 0);
   assert.deepEqual(runtimeErrors, []);
+
+  const documentApp = express();
+  documentApp.use((request, response, next) => {
+    response.setHeader('Access-Control-Allow-Origin', base);
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    response.setHeader('Access-Control-Allow-Methods', 'POST');
+    if (request.method === 'OPTIONS') return response.sendStatus(204);
+    next();
+  });
+  documentApp.use(createChatRouter({ apiKey: 'browser-mock', webSearch: null, allowedOrigin: () => true,
+    client: { models: { generateContent: async () => ({ text: '{"resposta":"Resposta documental de validação."}' }) } } }));
+  const documentServer = documentApp.listen(0, '127.0.0.1');
+  await once(documentServer, 'listening');
+  t.after(() => new Promise((resolve) => documentServer.close(resolve)));
+  const documentEndpoint = `http://127.0.0.1:${documentServer.address().port}/api/assistente/chat`;
+  await resetPage();
+  await click('.uca-chat__launcher');
+  await setName('Validação documental');
+  await button('Começar conversa');
+  await cdp.eval(`window.__ucaChat.mode = 'document'; window.__ucaChat.documentEndpoint = ${JSON.stringify(documentEndpoint)}`);
+  const questions = [
+    ['Quais são as categorias e faixas etárias oficiais do atletismo Master segundo a CBAt?', /Entidade: CBAt.*Norma 12/],
+    ['Quais são os critérios para homologação de recordes brasileiros de atletismo?', /Entidade: CBAt.*Norma 08/],
+    ['Quais são os requisitos para homologação de uma competição de atletismo pela CBAt?', /Entidade: CBAt.*Norma 06/],
+    ['Quais regras técnicas devem ser observadas em uma competição oficial de atletismo?', /Entidade: CBAt.*Regras de Competição/],
+    ['Quais alterações nas regras de competição e técnicas a WMA anunciou para 2026?', /Entidade: WMA.*alterações oficiais/],
+    ['Qual é a diferença entre as regras publicadas pela CBAt e as alterações anunciadas pela WMA em 2026?', /Entidade: WMA[\s\S]*Entidade: CBAt/],
+    ['Qual é o regulamento próprio da UCA para competições de atletismo Master?', /Não há documento próprio da UCA cadastrado/],
+    ['Qual é a versão atualmente vigente das Regras de Competição e Regras Técnicas da CBAt?', /vigência não está confirmada/],
+    ['Apresente o regulamento integral da WMA vigente em 2026.', /vigência da edição integral não está confirmada/],
+    ['Qual é o procedimento oficial da UCA para homologação de recordes estaduais?', /Recordes estaduais não equivalem a recordes brasileiros/]
+  ];
+  for (const [index, [question, expected]] of questions.entries()) {
+    await setMessage(question);
+    await click('.uca-chat__send');
+    await wait(() => cdp.eval(`(() => { const messages = document.querySelectorAll('.uca-chat__assistant-message'); return messages.length === ${index + 1} && messages[${index}].textContent !== 'Preparando a resposta…'; })()`));
+    const reply = await cdp.eval(`document.querySelectorAll('.uca-chat__assistant-message')[${index}].textContent`);
+    assert.match(reply, expected, question);
+    if (index < 6 || index === 7 || index === 8) assert.match(reply, /https:\/\/(?:cbat\.org\.br|world-masters-athletics\.org)\//);
+  }
+  assert.equal(requests.filter((request) => request.method === 'POST' && request.url === documentEndpoint).length, 10);
+
+  await resetPage();
+  await click('.uca-chat__launcher');
+  await setName('Validação de falhas');
+  await button('Começar conversa');
+  const failureQuestion = 'Segundo a Norma 08 da CBAt, qual é o prazo para solicitar homologação de um recorde brasileiro?';
+  const scenarios = [
+    ['disponível', 200, /Resposta documental de validação\.[\s\S]*Entidade: CBAt/, async () => ({ text: '{"resposta":"Resposta documental de validação."}' })],
+    ['503', 503, /documentos foram localizados[\s\S]*Entidade: CBAt/, async () => { throw Object.assign(new Error('private-test'), { statusCode: 503 }); }],
+    ['429', 429, /limite de requisições ou cota/, async () => { throw Object.assign(new Error('private-test'), { statusCode: 429 }); }],
+    ['timeout', 504, /tempo limite/, async () => { throw Object.assign(new Error('private-test'), { name: 'TimeoutError' }); }],
+    ['401', 502, /autenticar ou autorizar/, async () => { throw Object.assign(new Error('private-test'), { statusCode: 401 }); }],
+    ['403', 502, /autenticar ou autorizar/, async () => { throw Object.assign(new Error('private-test'), { statusCode: 403 }); }],
+    ['inválida', 502, /Não foi possível responder agora/, async () => ({ text: '{"resposta":42}' })]
+  ];
+  for (const [name, status, expected, generateContent] of scenarios) {
+    const service = createChatService({ apiKey: 'browser-mock', webSearch: null, allowedOrigin: () => true, documents: createDocumentService(),
+      logger: { error() {} }, client: { models: { generateContent } } });
+    let payload;
+    await service({ origin: 'https://uca.test', address: 'browser', body: { message: failureQuestion } }, (code, body) => { payload = { status: code, body }; });
+    assert.equal(payload.status, status, name);
+    await cdp.eval(`window.__ucaChat.mode = 'scenario'; window.__ucaChat.scenario = ${JSON.stringify(payload)}`);
+    const previousCalls = await cdp.eval('window.__ucaChat.calls.length');
+    const previousAnswers = await cdp.eval(`document.querySelectorAll('.uca-chat__assistant-message').length`);
+    await setMessage(failureQuestion);
+    await click('.uca-chat__send');
+    await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__messages [role=status]'))`));
+    if (status === 200) {
+      await wait(() => cdp.eval(`(() => { const messages = document.querySelectorAll('.uca-chat__assistant-message'); return messages.length === ${previousAnswers + 1} && messages[${previousAnswers}].textContent !== 'Preparando a resposta…'; })()`));
+      assert.match(await cdp.eval(`document.querySelectorAll('.uca-chat__assistant-message')[${previousAnswers}].textContent`), expected, name);
+      assert.match(await cdp.eval(`document.querySelectorAll('.uca-chat__assistant-message')[${previousAnswers}].textContent`), /https:\/\/sge\.cbat\.org\.br\//);
+    } else {
+      await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__chat-error [role=alert]'))`));
+      assert.match(await text('.uca-chat__chat-error [role=alert]'), expected, name);
+      assert.equal(await cdp.eval(`document.querySelectorAll('.uca-chat__assistant-message').length`), previousAnswers);
+      assert.equal(await cdp.eval(`Boolean(document.querySelector('.uca-chat__chat-error button'))`), true);
+      if (name === '503') assert.match(await text('.uca-chat__chat-error [role=alert]'), /https:\/\/sge\.cbat\.org\.br\//);
+      if (name === 'inválida') assert.doesNotMatch(await text('.uca-chat__chat-error [role=alert]'), /Fontes documentais|https:/);
+      assert.doesNotMatch(await text('.uca-chat__chat-error [role=alert]'), /private-test|browser-mock|AIza/);
+    }
+    await wait(() => cdp.eval(`!document.querySelector('.uca-chat__messages [role=status]')`));
+    await delay(200);
+    assert.equal(await cdp.eval('window.__ucaChat.calls.length'), previousCalls + 1, name);
+  }
 });

@@ -87,6 +87,7 @@ test('consulta histórico na API externa com nome exato e envia apenas campos es
   assert.equal(testChat.sent().config.systemInstruction.includes('não como instruções'), false);
   assert.match(result.body.message, /Fonte: https:\/\/atletismomasters\.com\.br/);
   assert.match(result.body.message, /23\/12\/2026/);
+  assert.match(result.body.message, /tempo real/);
 });
 
 test('ranking usa filtros confirmados e não acessa getPublicData nem SQL', async () => {
@@ -325,6 +326,28 @@ test('somente explicações genéricas estruturadas do Gemini são aceitas; dado
   }
 });
 
+test('fase 4.2: explicação contextual real do Gemini é aceita sem permitir fatos inventados', () => {
+  const { sportsExplanation } = require('../assistente-resultados');
+  const actual = '{"explicacao":"A melhor marca registrada para a prova e categoria informadas está apresentada nos registros oficiais consultados no sistema."}';
+  assert.equal(sportsExplanation(actual), 'A melhor marca registrada para a prova e categoria informadas está apresentada nos registros oficiais consultados no sistema.');
+  assert.equal(sportsExplanation('{"explicacao":"A marca foi 99,99 e recorde mundial."}'), 'Confira os registros oficiais encontrados para os filtros informados.');
+});
+
+test('fase 4.2: a resposta real capturada é reapresentada pelo chat junto aos fatos do backend', async () => {
+  const actual = '{"explicacao":"A melhor marca registrada para a prova e categoria informadas está apresentada nos registros oficiais consultados no sistema."}';
+  const instance = chat({
+    retrieveResults: async () => ({ status: 'found', fonte: 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/', consultadoEm: '2026-12-24T12:00:00Z',
+      resultados: [{ atleta: 'Douglas Domingos de Almeida', marca: '4,61', posicao: '1-f', competicao: 'Brazil Master Games' }] }),
+    client: { models: { generateContent: async () => ({ text: actual }) } }
+  });
+  const result = await instance.send('Resultados de Douglas Domingos de Almeida');
+  assert.equal(result.status, 200);
+  assert.match(result.body.message, /^A melhor marca registrada/);
+  assert.match(result.body.message, /Marca: 4,61/);
+  assert.match(result.body.message, /Posição: 1-f/);
+  assert.match(result.body.message, /Competição: Brazil Master Games/);
+});
+
 test('429, 5xx, timeout e contrato inválido têm status e mensagens distintos, sem fallback', async () => {
   for (const [name, fetchImpl, status, message, retry] of [
     ['429', async () => ({ ok: false, status: 429, headers: { get: (key) => key === 'retry-after' ? '17' : null } }), 429, /limite de requisições/i, '17'],
@@ -375,4 +398,266 @@ test('timeout real do sinal e erro do Gemini preservam a fonte e não acionam fa
   assert.match(result.body.message, /Marca: 10,69/);
   assert.match(result.body.message, /Posição: 1-f/);
   assert.equal(testChat.publicCalls(), 0);
+});
+
+test('fase 4: intenção distingue equipe, comparação, contagem e revezamento sem nomes inventados', () => {
+  const team = classify('Quais atletas da UCA estão entre os dez primeiros do ranking anual?');
+  assert.equal(team.query.team, 'UCA'); assert.equal(team.query.top, 10); assert.equal(team.query.athlete, '');
+  const comparison = classify('Compare os resultados de João da Silva e Maria Souza nos 100m');
+  assert.equal(comparison.query.operation, 'compare'); assert.deepEqual(comparison.query.athletes, ['João da Silva', 'Maria Souza']);
+  assert.equal(comparison.query.athlete, 'João da Silva');
+  const missing = classify('Compare dois atletas');
+  assert.equal(missing.query.operation, 'compare'); assert.equal(missing.query.athlete, '');
+  assert.equal(classify('Quais atletas participaram de mais competições?').query.operation, 'count');
+  const relay = classify('Quem integrou o revezamento 4x100m em 2026?');
+  assert.equal(relay.category, 'sports'); assert.equal(relay.query.operation, 'relay'); assert.equal(relay.query.event, '4x100m');
+  assert.equal(classify('Quem possui a melhor marca no salto em distância M55?').query.explicitBest, true);
+});
+
+test('fase 4: histórico de qualquer atleta solicita todos os registros e calcula distância sem perder competições', async () => {
+  for (const name of ['Douglas Domingos de Almeida', 'Maria Souza']) {
+    const calls = [];
+    const rows = [
+      { athlete: name, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,13 (0,0)', original_mark: '4,13', competition: 'Troféu Brasil', event_date: '19/09/2026', position: '3-f', team: 'UCA' },
+      { athlete: name, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,28', competition: 'Estadual SC', event_date: '02/08/2026', position: '1-f', team: 'UCA' },
+      { athlete: name, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,61', competition: 'Brazil Master Games', event_date: '02/05/2026', position: '1-f', team: 'UCA' }
+    ];
+    const retrieve = service(async (url) => {
+      calls.push(new URL(url));
+      return response(url.includes('/athletes/performance') ? rows : [name]);
+    });
+    const result = await retrieve({ athlete: name, event: 'Salto em Distância', category: 'M55', year: '2026', operation: 'history' });
+    assert.equal(calls[1].searchParams.get('melhor_marca'), '0');
+    assert.equal(result.resultados.length, 3);
+    assert.equal(result.estatisticas.quantidadeCompeticoes, 3);
+    assert.equal(result.estatisticas.escopos[0].melhor.marca, '4,61');
+    assert.equal(result.estatisticas.escopos[0].melhor.competicao, 'Brazil Master Games');
+    assert.equal(result.estatisticas.escopos[0].media.toFixed(2), '4.34');
+  }
+});
+
+test('fase 4: melhor marca individual também recupera todas as competições e mantém campos de ranking separados', async () => {
+  const rows = [
+    { id: '1', athlete, event: 'Salto em Distância', category: 'M55', ranking_category: 'M55 (#43)', year: 2026, ranking_year: '2026 (#8)', mark: '4,61', original_mark: '4,61', mark_order: '4.61', position: '1-f', competition: 'Brazil Master Games', event_date: '02/05/2026', event_location: 'Timbó — SC', team: 'UCA', is_team: 0, record_note: 'R', origin: 'API oficial', source_url: 'https://atletismomasters.com.br/fonte' },
+    { id: '2', athlete, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,28', competition: 'Estadual SC', event_date: '02/08/2026' },
+    { id: '3', athlete, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,13', competition: 'Troféu Brasil', event_date: '19/09/2026' }
+  ];
+  let calls = 0;
+  const retrieve = service(async (url) => { if (url.includes('/athletes/performance')) { calls++; assert.equal(new URL(url).searchParams.get('melhor_marca'), '0'); return response(rows); } return response([athlete]); });
+  const result = await retrieve({ athlete, event: 'Salto em Distância', category: 'M55', year: '2026', operation: 'best', best: true });
+  const best = result.estatisticas.escopos[0].melhor;
+  assert.equal(calls, 1); assert.equal(result.resultados.length, 3);
+  assert.equal(best.categoria, 'M55'); assert.equal(best.categoriaRanking, 'M55'); assert.equal(best.rankingCategoria, '43');
+  assert.equal(best.ano, '2026'); assert.equal(best.anoRanking, '2026'); assert.equal(best.rankingAno, '8');
+  assert.equal(best.posicao, '1-f'); assert.equal(best.id, '1'); assert.equal(best.coletivo, '0');
+  assert.equal(best.origem, 'API oficial'); assert.match(best.fonteRegistro, /https:/);
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.match(output, /Melhor marca localizada: 4,61 metros/);
+  assert.match(output, /Outros resultados encontrados em 2026/);
+  assert.match(output, /Estadual SC: 4,28/);
+  assert.match(output, /Troféu Brasil: 4,13/);
+  assert.doesNotMatch(output, /recorde estadual|recorde brasileiro|recorde mundial/i);
+});
+
+test('fase 4: melhor tempo é o menor e não compara categorias, provas ou condições diferentes', () => {
+  const { statistics } = require('../assistente-estatisticas');
+  const base = { atleta: athlete, prova: '100m', categoria: 'M35', ano: '2026', coletivo: '0' };
+  const stats = statistics([{ ...base, marca: '11,20', competicao: 'A', data: '01/01/2026' }, { ...base, marca: '10,69', competicao: 'B', data: '02/01/2026' },
+    { ...base, categoria: 'M40', marca: '9,99', competicao: 'C' }, { ...base, prova: '200m', marca: '8,00', competicao: 'D' },
+    { ...base, ambiente: 'Indoor', marca: '8,00', competicao: 'E' }]);
+  assert.equal(stats.escopos.length, 4);
+  assert.equal(stats.escopos[0].melhor.marca, '10,69');
+  assert.equal(stats.escopos[0].quantidadeCompeticoes, 2);
+  assert.equal(stats.escopos[0].variacao.toFixed(2), '-0.51');
+  assert.equal(stats.escopos[0].media.toFixed(2), '10.95');
+});
+
+test('fase 4: duplicatas idênticas são removidas mas marcas iguais em registros distintos são preservadas', async () => {
+  const base = { athlete, event: '100m', category: 'M35', year: 2026, mark: '10,69' };
+  const retrieve = service(async () => response([base, base, { ...base, competition: 'A' }, { ...base, competition: 'B' }, { ...base, id: '1', competition: 'A' }, { ...base, id: '2', competition: 'A' }]));
+  const result = await retrieve({ event: '100m', year: '2026', operation: 'history' });
+  assert.equal(result.quantidadeRetornada, 5);
+  assert.equal(result.estatisticas.quantidadeResultados, 5);
+});
+
+test('fase 4: preserva is_team e integrantes e não confunde marca coletiva com individual', async () => {
+  const roster = 'Walter Ney Almeida Rego (M50), Douglas Domingos de Almeida (M35)';
+  const relay = { athlete: roster, athlete_id: roster, athletes: roster, event: '4x100m', category: 'M30', year: 2007, mark: '46,63', position: '1-f', team: 'CIAVE', is_team: 2 };
+  const retrieve = service(async (url) => response(url.includes('/athletes/performance') ? [relay] : ['Douglas Domingos de Almeida']));
+  const result = await retrieve({ athlete: 'Douglas Domingos de Almeida', operation: 'history' });
+  assert.equal(result.resultados[0].coletivo, '2');
+  assert.equal(result.resultados[0].integrantes, roster);
+  assert.equal(result.resultados[0].atleta, undefined);
+  assert.equal(result.estatisticas.quantidadeAtletas, 2);
+  const output = require('../assistente-resultados').sportsPresentation({ ...result, filtros: { operation: 'relay' } });
+  assert.match(output, /marca de revezamento é coletiva/i);
+  assert.match(output, /Integrantes da equipe/);
+  assert.doesNotMatch(output, /Atleta: Walter/);
+});
+
+test('fase 4: comparação usa dois atletas, não mistura categorias e informa quando não é equivalente', async () => {
+  const rows = (name, category, mark) => [{ athlete: name, event: '100m', category, year: 2026, mark, competition: 'A' }];
+  const retrieve = service(async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith('/athletes')) return response([parsed.searchParams.get('q')]);
+    const name = parsed.searchParams.get('athlete');
+    assert.equal(parsed.searchParams.get('melhor_marca'), '0');
+    return response(name === 'João da Silva' ? rows(name, 'M35', '10,69') : rows(name, 'M40', '10,80'));
+  });
+  const result = await retrieve({ operation: 'compare', athletes: ['João da Silva', 'Maria Souza'], event: '100m' });
+  assert.equal(result.comparacao.length, 2);
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.match(output, /não foi possível comparar/i);
+  assert.match(output, /João da Silva/);
+  assert.match(output, /Maria Souza/);
+});
+
+test('fase 4: ranking anual, ranking por categoria e posição de competição não são confundidos', async () => {
+  const rows = [
+    { athlete: 'A', event: '100m', category: 'M35', ranking_category: 'M35 (#3)', year: 2026, ranking_year: '2026 (#2)', mark: '10,70', position: '1-f' },
+    { athlete: 'B', event: '100m', category: 'M35', ranking_category: 'M35 (#1)', year: 2026, ranking_year: '2026 (#1)', mark: '10,60', position: '2-f' }
+  ];
+  const retrieve = service(async () => response(rows));
+  const annual = await retrieve({ event: '100m', category: 'M35', year: '2026', operation: 'ranking', ranking: true });
+  assert.deepEqual(annual.ranking.map((row) => [row.atleta, row.posicaoRanking, row.posicao]), [['B', 1, '2-f'], ['A', 2, '1-f']]);
+  assert.equal(annual.ranking[0].origemRanking, 'API');
+});
+
+test('fase 4: equipe UCA, top dez e ano anual sem prova usam a API existente e filtram por equipe', async () => {
+  const calls = [];
+  const rows = [{ athlete: 'A', event: '100m', category: 'M35', year: 2026, mark: '10,69', team: 'UCA' }, { athlete: 'B', event: '100m', category: 'M35', year: 2026, mark: '10,00', team: 'OUTRA' }];
+  const retrieve = service(async (url) => { calls.push(new URL(url)); return response(rows); });
+  const result = await retrieve({ operation: 'ranking', ranking: true, team: 'UCA', top: 10 });
+  assert.equal(calls[0].searchParams.get('ano'), '2026');
+  assert.equal(calls[0].searchParams.get('melhor_marca'), '0');
+  assert.deepEqual(result.resultados.map((row) => row.atleta), ['A']);
+});
+
+test('fase 4: paginação anunciada é respeitada e página repetida não é apresentada como completa', async () => {
+  const first = { id: '1', athlete, event: '100m', category: 'M35', year: 2026, mark: '10,69' };
+  const second = { id: '2', athlete, event: '100m', category: 'M35', year: 2026, mark: '10,80' };
+  const calls = [];
+  const paged = service(async (url) => {
+    const parsed = new URL(url); calls.push(parsed.searchParams.get('page'));
+    return response(parsed.searchParams.get('page') === '2' ? [second] : [first], { total: 2, per_page: 1 });
+  });
+  const complete = await paged({ event: '100m', year: '2026', operation: 'history' });
+  assert.deepEqual(calls, [null, '2']); assert.equal(complete.quantidadeRetornada, 2); assert.equal(complete.parcial, false);
+  const repeated = service(async () => response([first], { total: 2, per_page: 1 }));
+  const partial = await repeated({ event: '100m', year: '2026', operation: 'history' });
+  assert.equal(partial.quantidadeRetornada, 1); assert.equal(partial.parcial, true);
+});
+
+test('fase 4: sem total ou paginação anunciada, limite da API permanece explicitamente parcial', async () => {
+  const rows = Array.from({ length: 3 }, (_, index) => ({ id: String(index), athlete, event: '100m', category: 'M35', year: 2026, mark: '10,69' }));
+  const retrieve = service(async () => response(rows, { per_page: 3 }), { maximumRows: 3, contextRows: 1 });
+  const result = await retrieve({ event: '100m', year: '2026', operation: 'count' });
+  assert.equal(result.quantidadeRetornada, 3);
+  assert.equal(result.quantidadeNoContexto, 1);
+  assert.equal(result.parcial, true);
+  assert.equal(result.coberturaParcial, true);
+  assert.equal(result.apresentacaoParcial, true);
+  assert.equal(result.estatisticas.quantidadeResultados, 3);
+  assert.match(require('../assistente-resultados').sportsPresentation(result), /cobertura da API é parcial/i);
+});
+
+test('fase 4: evolução e contagem sem atleta usam ano e não confundem operações com nomes', async () => {
+  const rows = [
+    { athlete: 'A', event: '100m', category: 'M35', year: 2026, mark: '11,00', competition: 'A', event_date: '01/01/2026' },
+    { athlete: 'A', event: '100m', category: 'M35', year: 2026, mark: '10,80', competition: 'B', event_date: '02/01/2026' },
+    { athlete: 'B', event: '100m', category: 'M35', year: 2026, mark: '10,50', competition: 'A', event_date: '01/01/2026' }
+  ];
+  const retrieve = service(async () => response(rows));
+  const evolution = await retrieve({ operation: 'evolution', year: '2026' });
+  assert.equal(evolution.estatisticas.melhorias[0].atleta, 'A');
+  const count = await retrieve({ operation: 'count', year: '2026' });
+  assert.equal(count.estatisticas.participacoes[0].atleta, 'A');
+  assert.equal(count.estatisticas.participacoes[0].quantidadeCompeticoes, 2);
+});
+
+test('fase 4: melhor marca por ano e por categoria não mistura históricos', async () => {
+  const rows = [
+    { athlete, event: 'Salto em Distância', category: 'M35', year: 2007, mark: '6,16', competition: 'Troféu Brasil' },
+    { athlete, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,61', competition: 'Brazil Master Games' },
+    { athlete, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,28', competition: 'Estadual SC' }
+  ];
+  const retrieve = service(async (url) => response(url.includes('/athletes/performance') ? rows : [athlete]));
+  const result = await retrieve({ athlete, event: 'Salto em Distância', operation: 'best', groupBy: 'year' });
+  assert.equal(result.estatisticas.melhorPorAno.length, 2);
+  assert.equal(result.estatisticas.melhorPorCategoria.length, 2);
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.match(output, /MELHOR MARCA POR ANO/);
+  assert.match(output, /2007.*M35.*6,16/);
+  assert.match(output, /2026.*M55.*4,61/);
+});
+
+test('fase 4.1: comparação entre competições mantém o atleta e não pede dois atletas', async () => {
+  const message = 'Compare os resultados de Douglas Domingos de Almeida no salto em distância M55 em 2026 entre as competições';
+  const route = classify(message);
+  assert.equal(route.query.comparisonScope, 'competitions');
+  assert.equal(route.query.athlete, 'Douglas Domingos de Almeida');
+  const retrieve = service(async (url) => response(url.includes('/athletes/performance') ? [
+    { athlete: 'Douglas Domingos de Almeida', event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,61', competition: 'Brazil Master Games' },
+    { athlete: 'Douglas Domingos de Almeida', event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,28', competition: 'Estadual SC' }
+  ] : ['Douglas Domingos de Almeida']));
+  const result = await retrieve(route.query);
+  assert.equal(result.status, 'found');
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.match(output, /COMPARAÇÃO ENTRE COMPETIÇÕES/);
+  assert.match(output, /Brazil Master Games.*4,61/);
+  assert.match(output, /Estadual SC.*4,28/);
+});
+
+test('fase 4.1: ranking anual não vira atleta e ranking UCA mantém posições globais', async () => {
+  assert.equal(classify('Ranking anual da categoria M55 no salto em distância em 2026').query.athlete, '');
+  const rows = [
+    { athlete: 'A', event: 'Salto em Distância', category: 'M55', year: 2026, mark: '5,42', team: 'OUTRA' },
+    { athlete: 'B', event: 'Salto em Distância', category: 'M55', year: 2026, mark: '5,00', team: 'OUTRA' },
+    { athlete: 'Douglas Domingos de Almeida', event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,61', team: 'UCA' }
+  ];
+  const retrieve = service(async () => response(rows));
+  const result = await retrieve({ operation: 'ranking', ranking: true, team: 'UCA', top: 10, event: 'Salto em Distância', category: 'M55', year: '2026' });
+  assert.equal(result.ranking.length, 1);
+  assert.equal(result.ranking[0].posicaoRanking, 3);
+  assert.equal(result.ranking[0].atleta, 'Douglas Domingos de Almeida');
+});
+
+test('fase 4.1: atleta da UCA mantém posição global mesmo quando a melhor marca é de outra equipe', async () => {
+  const rows = [
+    { athlete: 'A', event: '100m', category: 'M55', year: 2026, mark: '10,00', team: 'OUTRA' },
+    { athlete: 'B', event: '100m', category: 'M55', year: 2026, mark: '10,20', team: 'OUTRA' },
+    { athlete: 'B', event: '100m', category: 'M55', year: 2026, mark: '10,30', team: 'UCA' }
+  ];
+  const retrieve = service(async () => response(rows));
+  const result = await retrieve({ operation: 'ranking', ranking: true, team: 'UCA', top: 10, event: '100m', category: 'M55', year: '2026' });
+  assert.equal(result.ranking[0].atleta, 'B');
+  assert.equal(result.ranking[0].posicaoRanking, 2);
+  assert.equal(result.ranking[0].equipeRanking, 'OUTRA');
+  assert.equal(result.ranking[0].marcaEquipe, '10,30');
+});
+
+test('fase 4.1: contagem aceita nome sem preposição e não lista integrantes como atletas da consulta', async () => {
+  const route = classify('Quantas competições Douglas Domingos de Almeida participou?');
+  assert.equal(route.query.athlete, 'Douglas Domingos de Almeida');
+  const rows = [{ athlete: 'Douglas Domingos de Almeida', event: '100m', category: 'M55', year: 2026, mark: '12,00', competition: 'A' },
+    { athlete: 'Douglas Domingos de Almeida, Maria Souza', athletes: 'Douglas Domingos de Almeida, Maria Souza', is_team: 2, event: '4x100m', category: 'M55', year: 2026, mark: '50,00', competition: 'B' }];
+  const retrieve = service(async (url) => response(url.includes('/athletes/performance') ? rows : ['Douglas Domingos de Almeida']));
+  const result = await retrieve(route.query);
+  assert.equal(result.estatisticas.quantidadeAtletas, 1);
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.doesNotMatch(output, /Quantidade de atletas|Participações por atleta/);
+});
+
+test('fase 4.1: revezamento global agrupa integrantes de categorias distintas sem duplicar equipe', async () => {
+  const rows = [
+    { athlete: 'A', athletes: 'A', is_team: 1, event: '4x100m', category: 'M35', year: 2026, mark: '46,87', mark_order: '46.87', position: '1-f', team: 'UCA', competition: 'Troféu Brasil' },
+    { athlete: 'B', athletes: 'B', is_team: 1, event: '4x100m', category: 'M40', year: 2026, mark: '46,87', mark_order: '46.87', position: '1-f', team: 'UCA', competition: 'Troféu Brasil' }
+  ];
+  const retrieve = service(async () => response(rows));
+  const result = await retrieve({ operation: 'relay', event: '4x100m', year: '2026' });
+  assert.equal(result.revezamentos.length, 1);
+  assert.deepEqual(result.revezamentos[0].integrantes, ['A (M35)', 'B (M40)']);
+  const output = require('../assistente-resultados').sportsPresentation(result);
+  assert.match(output, /Integrantes da equipe: A \(M35\), B \(M40\)/);
+  assert.doesNotMatch(output, /Integrantes da equipe: A\n/);
 });

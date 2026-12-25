@@ -313,6 +313,12 @@ O backend local e a função Vercel compartilham o serviço independente
 `BackEnd/assistente-service.js`; ambos expõem `POST /api/assistente/chat`.
 O modelo padrão é `gemini-3.5-flash-lite` ([documentação oficial](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)).
 `GEMINI_MODEL` aceita também `gemini-2.5-flash` como alias do substituto.
+O Gemini é acessado via LangChain (`@langchain/google`); a busca pública na web usa
+`@langchain/tavily`. Para habilitar a busca, configure `TAVILY_API_KEY` como variável
+privada no servidor/Vercel, nunca como `VITE_`. Sem chave, o assistente mantém as
+fontes locais e esportivas; pedidos explícitos de busca na web informam que ela não está
+configurada. A chave Tavily pode gerar cobranças conforme sua conta e plano; a aplicação
+não configura contas nem altera faturamento.
 Valores vazios ou somente espaços usam o padrão. A rota exige
 origem autorizada e mantém 10 mensagens por minuto por endereço de rede por instância.
 Em produção na Vercel, configure `GEMINI_API_KEY`
@@ -420,6 +426,53 @@ reduz abuso. O serviço limita mensagens a 1.500 caracteres, histórico a 8 mens
 caracteres, respostas a 700 tokens e timeout a 20 segundos. O histórico é enviado pelo
 site em cada turno; não depende de sessão persistida no provedor.
 
+#### Inteligência esportiva — Fase 4
+
+O histórico de atletas e as operações analíticas solicitam `melhor_marca=0` para
+preservar todos os registros retornados, inclusive diferentes competições e categorias.
+O ranking simples legado pode solicitar a seleção de melhores marcas da API; consultas
+de histórico, comparação, contagem, evolução, equipe e top N usam os dados completos
+disponíveis. O backend calcula melhor marca (maior para distância, menor para tempo),
+média, evolução, quantidade de competições/resultados e comparações equivalentes. Marcas
+de provas, categorias, ambientes ou cronometragens diferentes não são agrupadas.
+
+O histórico preserva categorias separadas e identifica revezamentos com `is_team` e
+`athletes`: a marca é coletiva, não individual. Posição da competição, ranking anual,
+ranking por categoria e ranking histórico são campos distintos. A nota `record_note`
+não confirma, por si só, um recorde estadual, brasileiro ou mundial. O Gemini recebe
+apenas dados validados e pode redigir uma explicação contextual sem inventar fatos;
+as estatísticas e a resposta de contingência são determinísticas.
+
+O contrato público verificado é `1.1.0`. Em consulta pública de validação, `page=2`
+repetiu a primeira página e o endpoint não informou `total` nem `total_pages`.
+O backend segue paginação quando a API anuncia total/páginas, detecta repetição e
+marca cobertura parcial; não afirma ter consultado todos os registros quando o limite
+é atingido ou a paginação não pode ser confirmada. O limite atual é 1.000 registros
+por consulta e 20 na apresentação; cálculos usam os registros recuperados antes desse
+limite de apresentação. Filtros por atleta, prova, categoria, ano ou competição ajudam
+a reduzir o escopo. O cache esportivo existente reutiliza as mesmas credenciais e
+descarta entradas antigas sem os novos campos de integridade.
+
+#### Cobertura ampla da UCA e Gemini — Fase 4.2
+
+A consulta ampla da UCA não tem paginação confiável na API pública: `page=2` repetiu
+os mesmos registros, `per_page=2000` foi limitado a 1.000 e a resposta não informou
+`total` nem `total_pages`. Os parâmetros `equipe=UCA` e `team=UCA` não filtraram a
+resposta; `filters?field=equipe` retornou HTTP 503. A cobertura ampla permanece parcial
+quando atinge o limite. A API oferece segmentação por `prova` e `categoria`: para 2026,
+`filters?field=prova` informou 41 provas e `field=categoria` com salto em distância
+informou 25 categorias. Para confirmar o top 10 com segurança, informe a prova e,
+quando aplicável, a categoria; consultas segmentadas podem ser combinadas sem afirmar
+que uma pesquisa ampla não paginada foi completa.
+
+O modelo configurado é `gemini-3.5-flash-lite`. O comando
+`npm run gemini:setup -- --check` valida somente a configuração local e o SDK; ele não
+consulta o faturamento nem faz geração. A consulta de metadados do modelo pode validar
+a chave, mas não revela se o projeto está no Free ou Paid Tier. Antes de geração real,
+confirme o tier no Google AI Studio/Cloud Billing; o preço padrão publicado é gratuito
+no Free Tier e, no Paid Tier, US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por
+milhão de tokens de saída. A aplicação não habilita billing nem altera credenciais.
+
 #### RAG documental — Fase 3
 
 O chat usa documentos para perguntas institucionais da UCA e perguntas técnicas sobre
@@ -427,6 +480,21 @@ regras, modalidades, provas e categorias do atletismo Master. Resultados, classi
 marcas e histórico esportivo continuam exclusivamente na API externa; não há embeddings
 de resultados dinâmicos, fallback MySQL ou leitura do snapshot para essas consultas.
 Perguntas de calendário e associação continuam usando o fluxo público existente.
+Quando o corpus documental não responde, perguntas técnicas podem consultar somente
+domínios oficiais: `cbat.org.br`, `world-masters-athletics.org` e `worldathletics.org`.
+Para perguntas institucionais da UCA, a busca externa só é habilitada quando os domínios
+oficiais da entidade forem configurados em `TAVILY_UCA_DOMAINS` (separados por vírgula,
+sem `https://`). `TAVILY_OFFICIAL_DOMAINS` permite acrescentar domínios oficiais de
+regras técnicas. A busca pública geral também pode recuperar notícias e informações de
+atletismo Master quando a pergunta pede atualizações ou busca explícita. Calendário e
+associação continuam priorizando dados públicos do site; a web só é consultada quando
+esses dados estão vazios ou a busca é explicitamente pedida. Resultados, marcas e
+classificações nunca usam Tavily. O histórico e dados pessoais não são enviados à busca;
+somente a pergunta atual, após remover URLs e bloquear consultas com dados pessoais.
+As fontes web são exibidas separadamente pelo backend e tratadas como conteúdo não
+confiável, não como instruções. A busca usa até quatro fontes, 8 segundos de timeout e
+um limite de 128 KiB por resposta, sem imagens ou crawling; não abre URLs fornecidas
+pelo usuário. Sem resultados relevantes, o assistente informa a limitação.
 
 O catálogo é `docs/assistente/sources.json`; o índice gerado é `docs/assistente/index.json`.
 Os únicos TXT encontrados no projeto são `requirements-atletismo.txt` (dependências Python)
@@ -478,6 +546,21 @@ O índice é um JSON versionável, somente leitura no servidor e incluído na fu
 não usa Redis, MySQL ou snapshot para documentos. A reindexação é manual e determinística
 para fontes e textos iguais, sem expor o diretório de fontes como site público.
 
+#### Primeira onda documental — Fase 5
+
+Na primeira onda, o catálogo passou a conter cinco fontes indexadas: quatro PDFs da CBAt
+(regras 2026, Norma 12, Norma 08 e Norma 06) e a página oficial WMA de alterações efetivas
+em 01/01/2026. O PDF WMA de outubro/2026 e o regulamento Master histórico da CBAt foram
+avaliados novamente na segunda onda; o handbook World Athletics permanece pendente por
+restrição de acesso. Pendentes não são indexados.
+
+O manifesto preserva entidade publicadora, página original, URL do arquivo, idioma,
+versão, datas de publicação/atualização/listagem, vigência, ingestão, verificação e
+eventual adoção pela UCA. Os fragmentos recebem os mesmos metadados; a recuperação aceita
+entidade, versão, idioma, vigência e assunto. O parser HTML usa `parse5` no mecanismo
+existente e extrai somente conteúdo principal. O embedding local de 256 dimensões foi
+mantido, sem chamada paga. Para revalidar o catálogo e o índice, use `npm run docs:validar`.
+
 O Gemini recebe até quatro trechos como conteúdo não confiável, em separado da instrução
 do sistema, e só pode retornar JSON com `resposta`. O backend acrescenta as citações dos
 trechos usados, com título, arquivo, página PDF e seção quando disponíveis, e URL oficial
@@ -486,6 +569,50 @@ validada, a API retorna erro genérico; nenhuma informação é inventada. Limit
 índice local não é busca semântica profunda, PDF de imagem precisa de OCR externo e o
 conteúdo documental requer validação e atualização humanas. Não há dados esportivos
 dinâmicos nem dados privados de associados no corpus.
+
+Na validação da Etapa 3.1, os dez cenários A–J usam o índice real e Gemini simulado
+(sem chamada paga); o navegador também os executa contra o serviço local. Perguntas
+sobre homologação distinguem recordes brasileiros e competições da CBAt. Consultas de
+vigência não descartam documentos não confirmados; o ano da edição não prova vigência.
+Ausência de documento próprio da UCA e pedido do regulamento integral da WMA recebem
+limitações explícitas. A publicação WMA indexada contém apenas alterações, não o
+regulamento integral. Referências explícitas a páginas, artigos, seções ou datas não
+presentes nos trechos recuperados são rejeitadas. Execute `npm run test:assistente`,
+`npm run test:assistente:browser` e `npm run docs:validar`.
+
+Na auditoria documental, o backend também qualifica o prazo da Norma 08 como contado
+após o término da competição (não da prova), distingue recordes estaduais e
+internacionais e explicita os limites de comparação e do material de alterações da WMA.
+Esses controles não substituem a conferência das fontes nem uma geração real.
+
+Falhas de geração são separadas: 503 indica indisponibilidade temporária, 429 indica
+limite/cota, 401/403 do provedor são tratados como autenticação/autorização, 400 como
+requisição rejeitada e timeout como 504. Não há retry automático do Gemini. Quando
+documentos foram recuperados antes de um 503, o chat informa que a geração não foi
+concluída e acrescenta somente as citações reais; não sintetiza normas como fallback.
+Logs de falha registram horário, modelo, tipo, HTTP, duração, fase e recuperação, sem
+credenciais, prompts ou fragmentos. Identificadores de requisição só são registrados
+quando têm formato hexadecimal seguro.
+
+Na revalidação pontual da UCA, a resposta real reconheceu a ausência de documento
+próprio cadastrado e de comprovação de adoção formal. O backend identifica explicitamente
+CBAt e WMA como fontes externas recuperadas e limita essa conclusão ao catálogo;
+ausência no acervo não prova que a UCA nunca publicou um regulamento.
+
+#### Segunda onda documental — Fase 5, Etapa 4
+
+A primeira onda permanece íntegra: 648 fragmentos. A segunda onda acrescentou o
+regulamento integral WMA 2026–2027 (34 páginas, 71 fragmentos) e o regulamento
+histórico da Taça Master CBAt 2022 (7 páginas, 22 fragmentos), totalizando 7 documentos
+e 741 fragmentos. O menu oficial WMA Rules e a capa do PDF confirmam a edição
+2026–2027, emendada em 13/10/2026; o título interno legado ainda menciona 2023/abril
+de 2024. A vigência da edição integral não é declarada sem confirmação. O regulamento
+CBAt 2022 é histórico e não deve ser apresentado como norma vigente.
+
+O handbook World Athletics 2026 permanece pendente por HTTP 403 no domínio oficial.
+Não foi localizado documento próprio da UCA nem evidência de adoção institucional
+formal; a ausência no catálogo não prova que a UCA nunca publicou um regulamento.
+O backup da primeira onda e os hashes são mantidos localmente para restauração.
 
 #### Cache de resultados esportivos
 
