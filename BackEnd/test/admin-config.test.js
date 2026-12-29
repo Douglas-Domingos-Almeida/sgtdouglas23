@@ -15,7 +15,7 @@ const {
   writeAdminConfig
 } = require('../admin-config');
 const { MysqlStore } = require('../mysql-store');
-const { loadMysqlConfig } = require('../mysql-config');
+const { getMysqlConfigPath, loadMysqlConfig } = require('../mysql-config');
 
 const validConfig = {
   username: 'uca-test-admin',
@@ -33,10 +33,10 @@ async function findAvailablePort() {
   return port;
 }
 
-async function waitForApi(child, url) {
+async function waitForApi(child, url, output) {
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error('A API encerrou antes de iniciar.');
+    if (child.exitCode !== null) throw new Error(`A API encerrou antes de iniciar.\n${output()}`);
     try {
       const response = await fetch(`${url}/auth/session`);
       if (response.ok) return;
@@ -44,7 +44,7 @@ async function waitForApi(child, url) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
-  throw new Error('Tempo esgotado aguardando a API com configuração local.');
+  throw new Error(`Tempo esgotado aguardando a API com configuração local.\n${output()}`);
 }
 
 before(() => {
@@ -129,6 +129,7 @@ test('API inicializa e autentica usando a configuração administrativa local se
       AUTH_COOKIE_SECURE: 'false',
       DB_PATH: localDatabasePath,
       UCA_ADMIN_CONFIG_FILE: localConfigPath,
+      UCA_MYSQL_CONFIG_FILE: getMysqlConfigPath(),
       MYSQL_TABLE_PREFIX: tablePrefix,
       NODE_ENV: 'test',
       PORT: String(port)
@@ -141,7 +142,7 @@ test('API inicializa e autentica usando a configuração administrativa local se
 
   try {
     const baseUrl = `http://127.0.0.1:${port}`;
-    await waitForApi(child, baseUrl);
+    await waitForApi(child, baseUrl, () => output);
     let response;
     try {
       response = await fetch(`${baseUrl}/auth/login`, {

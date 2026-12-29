@@ -46,6 +46,20 @@ test('menu principal mantém os cadastros somente em Minha conta', async () => {
   }
 });
 
+test('formulários de acesso distinguem membros e administração sem alterar campos', async () => {
+  for (const file of ['../index.html', '../html/index.html']) {
+    const html = await readFile(new URL(file, import.meta.url), 'utf8');
+    assert.match(html, /Membros e administração autorizada/);
+    assert.match(html, /data de nascimento para membros ou usuário individual para administração/);
+    assert.match(html, /Senha individual para membros e administração/);
+    assert.match(html, /senha individual ativada em ABRAM – Carteira/);
+    assert.match(html, /aria-label="Mostrar senha"/);
+    assert.doesNotMatch(html, /aria-label="Mostrar BRA"/);
+  }
+  assert.match(source, /Ocultar senha/);
+  assert.doesNotMatch(source, /Ocultar BRA/);
+});
+
 async function createAuth() {
   let response = { authenticated: false };
   const toggleLabel = { textContent: '' };

@@ -79,6 +79,25 @@ test('retorna indisponibilidade sem chave e erros genéricos sem revelar detalhe
   assert.equal((await providerRate({ message: 'olá' })).status, 429);
 });
 
+test('chat esportivo preserva acompanhamento, fonte e o guard sem chave', async (t) => {
+  const calls = [];
+  const request = await serve(t, { retrieveResults: async (query) => {
+    calls.push(query);
+    return { status: 'found', fonte: 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/', consultadoEm: '2026-12-23T12:00:00Z',
+      resultados: [{ atleta: 'Douglas Silva', prova: '100m', categoria: 'M55', marca: '11,20' }] };
+  }, client: { models: { generateContent: async () => ({ text: '{"explicacao":"Confira os registros oficiais."}' }) } } });
+  const response = await request({ message: 'E na categoria M55?', history: [
+    { role: 'user', content: 'Quais foram os melhores resultados de Douglas Silva?' },
+    { role: 'assistant', content: 'Resultados encontrados.' }
+  ] });
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].athlete, 'Douglas Silva');
+  assert.equal(calls[0].category, 'M55');
+  assert.match((await response.json()).message, /Fonte: https:\/\/atletismomasters/);
+  const disabled = await serve(t, { apiKey: undefined, client: null, retrieveResults: async () => { throw new Error('não deve consultar'); } });
+  assert.equal((await disabled({ message: 'Quais foram os melhores resultados de Douglas?' })).status, 503);
+});
+
 test('handler Vercel usa o mesmo serviço, valida origem e funciona sem MySQL', async () => {
   const { createVercelHandler } = await import('../../api/assistente/chat.js');
   const handler = createVercelHandler({

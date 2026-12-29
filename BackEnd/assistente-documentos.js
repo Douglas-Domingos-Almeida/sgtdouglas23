@@ -110,6 +110,29 @@ function wmaScope(message) {
   return integral && !changes ? 'pdf' : changes && !integral ? 'html' : '';
 }
 
+function jumpRulesQuestion(message, wma = false) {
+  const text = String(message || '');
+  return (wma || /\bWMA\b|\bWorld Masters Athletics\b/i.test(text)) && /\b(?:saltos?|jumps?)\b/i.test(text)
+    && /\b(?:regras?|rules?|normas?|regulamentos?|t[eé]cnic[ao]s?|technical|como funciona)\b/i.test(text);
+}
+
+function jumpRuleScope(message) {
+  const text = String(message || '');
+  const horizontal = /\b(?:horizontais?|horizontal|dist[aâ]ncia|long jump|triplo|triple jump)\b/i.test(text);
+  const vertical = /\b(?:verticais?|vertical|altura|high jump|vara|pole vault)\b/i.test(text);
+  return horizontal && vertical || !horizontal && !vertical ? 'all' : horizontal ? 'horizontal' : 'vertical';
+}
+
+function jumpRuleEvidence(chunk, scope = 'all') {
+  if (chunk?.publisher !== 'WMA' || chunk?.format && chunk.format !== 'pdf') return false;
+  const text = String(chunk.text || '');
+  const vertical = /\brule\s*26\s+vertical jumps|\brule\s*27\s+high jump|\brule\s*28\s+pole vault/i.test(text)
+    || /\b(?:26|27|28)\.\d/i.test(text) && /\b(?:vertical jumps?|high jump|pole vault)\b/i.test(text);
+  const horizontal = /\brule\s*29\s+horizontal jumps|\brule\s*30\s+long jump|\brule\s*31\s+triple jump/i.test(text)
+    || /\b(?:29|30|31)\.\d/i.test(text) && /\b(?:horizontal jumps?|long jump|triple jump)\b/i.test(text);
+  return scope === 'vertical' ? vertical : scope === 'horizontal' ? horizontal : vertical || horizontal;
+}
+
 function requestedNorms(message) {
   const text = String(message || '');
   const explicit = [...new Set([...text.matchAll(/\bnorma\s*0?(06|08|12)\b/gi)].map((match) => match[1]))];
@@ -305,6 +328,12 @@ function createDocumentService({ indexPath = defaultIndex, manifestPath = defaul
           || (/\b2022\b/i.test(message) && /\b(?:idade|faixa|categoria|refer[eê]ncia)\b/i.test(message)
             ? Number(right.chunk.documentId === 'cbat-taca-master-2022' && right.chunk.page === 2) - Number(left.chunk.documentId === 'cbat-taca-master-2022' && left.chunk.page === 2) : 0)
           || (initialHomologationPage(message) ? Number(right.chunk.page === 1) - Number(left.chunk.page === 1) : 0) || right.score - left.score);
+      if (jumpRulesQuestion(message, publishersFilter.includes('WMA'))) {
+        const scope = jumpRuleScope(message);
+        const technical = chunks.filter((item) => jumpRuleEvidence(item.chunk, scope))
+          .sort((left, right) => (left.chunk.page || Infinity) - (right.chunk.page || Infinity));
+        if (technical.length) return { status: 'found', chunks: technical.slice(0, 4).map((item) => item.chunk), indexVersion: current.indexVersion };
+      }
       if (publishersFilter.length > 1) {
         const selected = [];
         const represented = publishersFilter.filter((name) => chunks.some((item) => item.chunk.publisher === name));
@@ -543,4 +572,4 @@ function checkIndex({ manifest = defaultManifest, root = docsDirectory, indexPat
 }
 
 module.exports = { createDocumentService, loadIndex, validateIndex, lexicalScore, citation, categories, externalAdoptionQuestion, defaultIndex, defaultManifest, docsDirectory,
-  readManifest, documentPath, readDocument, buildIndex, writeIndex, checkIndex, emptyIndex, chunksFor, maxFileBytes, maxPages };
+  readManifest, documentPath, readDocument, buildIndex, writeIndex, checkIndex, emptyIndex, chunksFor, maxFileBytes, maxPages, jumpRulesQuestion, jumpRuleScope, jumpRuleEvidence };

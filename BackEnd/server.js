@@ -7,11 +7,12 @@ const multer = require('multer');
 const { isVisibleNews, publicNews } = require('./public-news');
 const { MysqlStore } = require('./mysql-store');
 const { loadMysqlConfig } = require('./mysql-config');
+const { loadOptionalAdminConfig } = require('./admin-config');
 const { authenticateAssociado } = require('./associados-auth');
 const { validateAssociado, createAssociado } = require('./associados-registration');
 const { validateVideo, validateVideoDetails } = require('./video-validation');
 const { parseImageDataUrl } = require('./image-storage');
-const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile } = require('./video-uploads');
+const { maximumVideoSize, videoTypes, getVideoStorageDirectory, getUploadedVideoName, validateVideoFile, removeVideoUploadFile } = require('./video-uploads');
 const { getAllowedOrigins } = require('./origin-policy');
 const { createChatRouter } = require('./assistente-api');
 const { createUpstashLimiter } = require('./assistente-rate-limit');
@@ -21,6 +22,13 @@ const databasePath = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(__dirname, 'db.json');
 const dataStore = new MysqlStore(loadMysqlConfig());
+let adminConfig = null;
+try {
+  adminConfig = loadOptionalAdminConfig();
+  if (!adminConfig) console.warn('Acesso administrativo desativado: configure uma conta administrativa individual.');
+} catch {
+  console.error('Acesso administrativo desativado: configuração administrativa inválida.');
+}
 const validCategories = new Set([
   'Notícias da UCA Master',
   'Competições',
@@ -279,13 +287,17 @@ server.use(async (request, response, next) => {
     }
     let user;
     try {
-      user = await authenticateAssociado(dataStore.pool, username, password);
+      user = await authenticateAssociado(dataStore.pool, username, password, adminConfig);
       if (!user) {
         throttle.count += 1;
         response.status(401).json({ message: 'Usuário ou senha incorretos.' });
         return;
       }
     } catch (error) {
+      if (error.code === 'MEMBER_AUTH_UNAVAILABLE') {
+        response.status(503).json({ message: 'Acesso de membros indisponível. Procure a administração da UCA para concluir a ativação da carteira.' });
+        return;
+      }
       next(error);
       return;
     }
@@ -409,9 +421,58 @@ server.use(async (request, response, next) => {
   });
 });
 
+async function processVideoUpload(request) {
+  let filePath = request.file?.path;
+  let failure;
+  try {
+    if (!request.file || Object.keys(request.body).some((key) => !['title', 'description'].includes(key))) {
+      return { status: 400, body: { message: 'Selecione um arquivo e informe apenas título e descrição.' } };
+    }
+    if (request.file.size > maximumVideoSize) {
+      return { status: 413, body: { message: 'O vídeo deve ter no máximo 50 MB.' } };
+    }
+    let details;
+    let type;
+    try {
+      details = validateVideoDetails(request.body);
+      type = await validateVideoFile(request.file);
+    } catch (validationError) {
+      if (validationError.code) throw validationError;
+      return { status: 400, body: { message: validationError.message } };
+    }
+    const filename = `${crypto.randomUUID()}${type.extension}`;
+    const finalPath = path.join(videoStorageDirectory, filename);
+    await fs.rename(filePath, finalPath);
+    filePath = finalPath;
+    const created = await dataStore.createVideoUpload({
+      ...details, id: crypto.randomUUID(), url: `/video-files/${filename}`, createdAt: new Date().toISOString()
+    });
+    filePath = null;
+    return { status: 201, body: created };
+  } catch (error) {
+    failure = error;
+    throw error;
+  } finally {
+    if (filePath) {
+      try {
+        await removeVideoUploadFile(filePath);
+      } catch (cleanupError) {
+        if (failure) throw new AggregateError([failure, cleanupError], 'Falha no upload e na limpeza do arquivo temporário.');
+        throw cleanupError;
+      }
+    }
+  }
+}
+
 server.post('/videos/upload', (request, response, next) => {
   videoUpload(request, response, async (error) => {
     if (error) {
+      try {
+        await removeVideoUploadFile(request.file?.path);
+      } catch (cleanupError) {
+        next(cleanupError);
+        return;
+      }
       if (error instanceof multer.MulterError) {
         response.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
           message: error.code === 'LIMIT_FILE_SIZE' ? 'O vídeo deve ter no máximo 50 MB.' : 'Os dados do upload são inválidos.'
@@ -419,45 +480,11 @@ server.post('/videos/upload', (request, response, next) => {
       } else next(error);
       return;
     }
-    let filePath = request.file?.path;
     try {
-      if (!request.file || Object.keys(request.body).some((key) => !['title', 'description'].includes(key))) {
-        response.status(400).json({ message: 'Selecione um arquivo e informe apenas título e descrição.' });
-        return;
-      }
-      let details;
-      let type;
-      try {
-        if (request.file.size > maximumVideoSize) {
-          response.status(413).json({ message: 'O vídeo deve ter no máximo 50 MB.' });
-          return;
-        }
-        details = validateVideoDetails(request.body);
-        type = await validateVideoFile(request.file);
-      } catch (validationError) {
-        if (validationError.code) throw validationError;
-        response.status(400).json({ message: validationError.message });
-        return;
-      }
-      const filename = `${crypto.randomUUID()}${type.extension}`;
-      const finalPath = path.join(videoStorageDirectory, filename);
-      await fs.rename(filePath, finalPath);
-      filePath = finalPath;
-      const created = await dataStore.createVideoUpload({
-        ...details, id: crypto.randomUUID(), url: `/video-files/${filename}`, createdAt: new Date().toISOString()
-      });
-      filePath = null;
-      response.status(201).json(created);
+      const result = await processVideoUpload(request);
+      response.status(result.status).json(result.body);
     } catch (uploadError) {
       next(uploadError);
-    } finally {
-      if (filePath) {
-        try {
-          await fs.unlink(filePath);
-        } catch (cleanupError) {
-          console.error('Não foi possível remover um arquivo de vídeo temporário.', cleanupError);
-        }
-      }
     }
   });
 });
@@ -610,7 +637,7 @@ server.use(async (request, response, next) => {
     }
     return;
   }
-  const newsId = request.method === 'GET' ? request.path.match(/^\/noticias\/([^/]+)$/) : null;
+  const newsId = request.method === 'GET' ? request.path.match(/^\/noticias\/([^/]+)\/?$/) : null;
   if (newsId) {
     try {
       const item = (await dataStore.list('noticias'))

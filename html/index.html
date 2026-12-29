@@ -83,13 +83,13 @@
         <div class="admin-auth-dialog__flipper" data-auth-flipper>
           <section class="admin-auth-dialog__face admin-auth-dialog__face--front" data-auth-face-front>
             <form class="admin-auth-dialog__form" id="adminAuthForm">
-              <h2 id="adminAuthTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">(Somente para Membros Cadastrados)</span></h2>
+              <h2 id="adminAuthTitle"><span class="admin-auth-dialog__title-main">Acesso UCA</span><span class="admin-auth-dialog__title-sub">(Membros e administração autorizada)</span></h2>
               <label for="adminAuthUsername">Login</label>
-              <input id="adminAuthUsername" name="username" type="text" autocomplete="username" aria-label="Login, data de nascimento conforme a planilha" placeholder="Data de nascimento" maxlength="100" required>
+              <input id="adminAuthUsername" name="username" type="text" autocomplete="username" aria-label="Login: data de nascimento para membros ou usuário individual para administração" placeholder="Nascimento ou usuário admin" maxlength="100" required>
               <label for="adminAuthPassword">Senha</label>
               <div class="admin-auth-dialog__password-wrap">
-                <input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" aria-label="Senha, BRA conforme a planilha" placeholder="BRA" required>
-                <button class="admin-auth-dialog__password-toggle" type="button" data-password-visibility aria-pressed="false" aria-label="Mostrar BRA" title="Mostrar BRA">
+                <input id="adminAuthPassword" name="password" type="password" autocomplete="current-password" aria-label="Senha individual para membros e administração" placeholder="Senha individual" required>
+                <button class="admin-auth-dialog__password-toggle" type="button" data-password-visibility aria-pressed="false" aria-label="Mostrar senha" title="Mostrar senha">
                   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
                     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                     <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -134,8 +134,8 @@
               <p class="admin-auth-dialog__help-intro">O acesso é liberado pela administração da UCA. Esta tela não realiza cadastro público nem cria contas automaticamente.</p>
               <ol class="admin-auth-dialog__help-steps">
                 <li><strong>Procure a administração da UCA.</strong><span>Solicite a validação do seu vínculo como membro.</span></li>
-                <li><strong>Confirme os dados da planilha.</strong><span>Informe D. NASC e BRA exatamente como estão registrados.</span></li>
-                <li><strong>Solicite a autorização.</strong><span>Após validar os dados, o sistema libera automaticamente os cadastros de conteúdo.</span></li>
+                <li><strong>Confirme o tipo de acesso.</strong><span>Membros usam a data de nascimento e a senha individual ativada em ABRAM – Carteira. Administradores usam usuário e senha individual.</span></li>
+                <li><strong>Ative sua senha.</strong><span>Em ABRAM – Carteira, use Primeiro acesso: BRA, cinco últimos dígitos do CPF e código enviado ao e-mail validado pela UCA.</span></li>
               </ol>
               <p class="admin-auth-dialog__help-note">Correções ou dúvidas sobre os dados devem ser tratadas com a administração da UCA.</p>
               <button class="button button--primary admin-auth-dialog__help-return" type="button" data-auth-help-back>Voltar ao acesso</button>
@@ -166,7 +166,7 @@
     <script src="../js/main.js?v=20261212-menu-direto"></script>
     <script src="../js/news-data.js?v=20261014-file-support" charset="utf-8" defer></script>
     <script src="../js/news.js?v=20261024-news-badges" defer></script>
-    <script type="module" src="../js/admin-auth.js?v=20261126-12s-loading"></script>
+    <script type="module" src="../js/admin-auth.js?v=20261225-admin-credentials"></script>
     <script type="module" src="../js/competitions.js?v=20261206-competition-editorial"></script>
 
   <main class="restricted-access page__view page__view--hidden page" data-view="acesso-restrito" aria-labelledby="restrictedAccessTitle" aria-hidden="true" inert>

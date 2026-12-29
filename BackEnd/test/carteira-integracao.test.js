@@ -13,6 +13,8 @@ const { createCarteiraApp, cleanupExpired } = require('../carteira-api');
 const { bootstrapCarteiraAdmin } = require('../carteira-bootstrap');
 const { createCarteiraMailer } = require('../carteira-mail');
 const { hmac, hashToken } = require('../carteira-security');
+const { hashPassword } = require('../carteira-security');
+const { authenticateAssociado } = require('../associados-auth');
 
 const schema = `uca_ct_${crypto.randomBytes(8).toString('hex')}`;
 const origin = 'http://127.0.0.1:5173';
@@ -412,6 +414,10 @@ test('primeiro acesso exige BRA, dígitos do CPF, código por e-mail e senha ind
   assert.equal(verified.response.status, 200);
   assert.match(verified.response.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/i);
   const session = { cookie: verified.response.headers.get('set-cookie').split(';', 1)[0], csrf: verified.body.csrfToken };
+  const options = { associatesSchema: schema, credentialsSchema: schema };
+  assert.equal(await authenticateAssociado(pool, '03/03/2000', 'BRA TESTE C', null, options), null);
+  assert.deepEqual(await authenticateAssociado(pool, '03/03/2000', 'senha-individual-c1', null, options),
+    { username: '03/03/2000', memberId: 3, role: 'member' });
   const [states] = await pool.execute(
     'SELECT state FROM carteira_emails WHERE email = ?', ['member3@example.test']
   );
@@ -429,6 +435,8 @@ test('primeiro acesso exige BRA, dígitos do CPF, código por e-mail e senha ind
   const repeated = await request('POST', '/auth/member/first-access', { bra: 'BRA TESTE C', cpf: '00009' });
   assert.equal(repeated.response.status, 202);
   assert.equal(sent.length, before + 1);
+  assert.deepEqual(await authenticateAssociado(pool, '03/03/2000', 'senha-individual-c1', null, options),
+    { username: '03/03/2000', memberId: 3, role: 'member' });
   passwordMember = session;
 });
 
@@ -550,7 +558,7 @@ test('consulta somente por CPF funciona apenas com opção explícita em ambient
     const found = await lookup({ cpf: '00000000191' });
     assert.equal(found.status, 200);
     assert.deepEqual(await found.json(), {
-      nome: 'Pessoa Teste Isolada', cpf: '00000000191', nascimento: '01/01/2000', uf: 'SC', foto: image
+      nome: 'Pessoa Teste Isolada', cpf: '00000000191', nascimento: '01/01/2000', uf: 'SC', bra: 'TESTE', foto: image
     });
     assert.equal((await lookup({ cpf: 'inválido' })).status, 400);
     assert.equal((await lookup({ cpf: '00000000191', extra: true })).status, 400);
@@ -568,6 +576,25 @@ test('consulta somente por CPF funciona apenas com opção explícita em ambient
   } finally {
     await pool.execute('DELETE FROM Associados WHERE linha_planilha IN (?, ?)', [10, 11]);
     await new Promise((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('credencial ativada da carteira autentica o membro no acesso UCA sem aceitar BRA como senha', async () => {
+  const id = 12;
+  const password = 'senha-individual-integracao';
+  const hash = await hashPassword(password, 10);
+  const options = { associatesSchema: schema, credentialsSchema: schema };
+  try {
+    await pool.execute('INSERT INTO Associados (linha_planilha, BRA, Nome, `D. NASC`, UF) VALUES (?, ?, ?, ?, ?)',
+      [id, 'BRA INTEGRACAO', 'Pessoa Integração', '12/12/2000', 'SC']);
+    await pool.execute("INSERT INTO carteira_accounts (member_id, role, password_hash) VALUES (?, 'member', ?)", [id, hash]);
+    assert.equal(await authenticateAssociado(pool, '12/12/2000', 'BRA INTEGRACAO', null, options), null);
+    assert.equal(await authenticateAssociado(pool, '12/12/2000', 'senha-incorreta', null, options), null);
+    assert.deepEqual(await authenticateAssociado(pool, '12/12/2000', password, null, options),
+      { username: '12/12/2000', memberId: id, role: 'member' });
+  } finally {
+    await pool.execute('DELETE FROM carteira_accounts WHERE member_id = ?', [id]);
+    await pool.execute('DELETE FROM Associados WHERE linha_planilha = ?', [id]);
   }
 });
 

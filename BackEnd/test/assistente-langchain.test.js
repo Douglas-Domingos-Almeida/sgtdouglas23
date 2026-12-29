@@ -137,3 +137,37 @@ test('rota determina quando buscar sem transformar saudações ou consultas espo
   assert.equal(shouldSearch('calendar', 'Qual é o calendário?', { news: [{ title: 'Notícia' }], competitions: [] }), false);
   assert.equal(shouldSearch('calendar', 'Qual é o calendário?', { news: [], competitions: [] }), true);
 });
+
+test('ranking brasileiro: parser estruturado aceita somente intenção e campos válidos', () => {
+  const { parseRankingIntent, rankingIntentSchema } = require('../assistente-langchain');
+  assert.equal(rankingIntentSchema.properties.tipo_consulta.type, 'string');
+  assert.equal(rankingIntentSchema.properties.tipo_consulta.nullable, true);
+  assert.deepEqual(parseRankingIntent('{"intencao":"consulta_ranking","atleta":"João Silva","genero":"F","categoria":"W55","prova":"Salto em Distância","ano":"todos","tipo_consulta":"todas_marcas"}'), {
+    intencao: 'consulta_ranking', atleta: 'João Silva', genero: 'W', categoria: 'W55', prova: 'Salto em Distância', ano: 'todos', tipo_consulta: 'todas_marcas'
+  });
+  assert.equal(parseRankingIntent('{"intencao":"consulta_ranking","genero":"W","prova":"https://evil.test","tipo_consulta":"inventado"}'), null);
+  assert.equal(parseRankingIntent('não é JSON'), null);
+  assert.equal(parseRankingIntent('{"intencao":"outra"}'), null);
+});
+
+test('apresentação esportiva rejeita fatos de Gemini e usa o mesmo padrão sem modelo', () => {
+  const { sportsPresentation } = require('../assistente-resultados');
+  const source = { filtros: { operation: 'history' }, resultados: [{ atleta: 'Douglas Silva', prova: '100m', categoria: 'M55', data: '01/01/2026', marca: '11,20' }] };
+  const fallback = sportsPresentation(source);
+  for (const text of ['{"explicacao":"O atleta Douglas Silva venceu com 99,99."}', '{"explicacao":"Veja https://evil.test e recorde mundial."}', 'não é JSON']) {
+    assert.equal(sportsPresentation(source, text), fallback);
+  }
+  assert.match(fallback, /organizado por prova e categoria/);
+  assert.match(fallback, /11,20/);
+  assert.doesNotMatch(fallback, /99,99|evil.test|recorde mundial/);
+});
+
+test('melhoria incremental: Gemini pode usar redação natural segura mas não inserir fatos', () => {
+  const { sportsPresentation } = require('../assistente-resultados');
+  const source = { filtros: { operation: 'history' }, resultados: [{ atleta: 'Douglas Silva', prova: '100m', categoria: 'M55', marca: '11,20' }] };
+  const natural = '{"explicacao":"Aqui estão os destaques do histórico esportivo."}';
+  assert.ok(sportsPresentation(source, natural).startsWith('Aqui estão os destaques do histórico esportivo.'));
+  for (const text of ['{"explicacao":"Aqui estão os destaques de Douglas Silva."}', '{"explicacao":"Aqui estão os destaques: 99,99."}', '{"explicacao":"Aqui estão os destaques do histórico esportivo; acesse https://evil.test."}']) {
+    assert.equal(sportsPresentation(source, text), sportsPresentation(source));
+  }
+});

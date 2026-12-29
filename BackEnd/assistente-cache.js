@@ -15,11 +15,14 @@ function ttlValue(value) {
 }
 
 function sportsCacheKey(path, params = {}) {
-  const normalized = Object.entries(params).filter(([, entry]) => entry !== undefined && entry !== '')
+  const normalized = Object.entries(params).filter(([key, entry]) => entry !== undefined && entry !== ''
+    && !(key === 'ano' && String(entry).toLowerCase() === 'todos'))
     .map(([key, entry]) => {
       let text = String(entry).trim().replace(/\s+/g, ' ');
-      if (['filter', 'type', 'q', 'prova', 'competicao'].includes(key)) text = normalize(text);
+      if (['filter', 'type', 'q', 'prova', 'competicao', 'field'].includes(key)) text = normalize(text);
       if (['categoria', 'genero'].includes(key)) text = text.toUpperCase();
+      if (key === 'genero' && text === 'F') text = 'W';
+      if (key === 'categoria') text = text.replace(/^F/, 'W');
       return [key, text];
     })
     .sort(([left], [right]) => left.localeCompare(right));

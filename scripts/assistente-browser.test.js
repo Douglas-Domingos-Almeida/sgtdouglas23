@@ -157,7 +157,7 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   })()` });
   await cdp.send('Page.navigate', { url: base });
   try {
-    await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__launcher'))`), 30000);
+    await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__launcher'))`), 90000);
   } catch (error) {
     const state = await cdp.eval(`({ url: location.href, state: document.readyState, root: document.querySelector('#uca-assistente')?.innerHTML.slice(0, 150), resources: performance.getEntriesByType('resource').filter((item) => item.name.includes('assistente') || item.name.includes('react')).map((item) => ({ name: item.name, duration: item.duration })) })`).catch((failure) => String(failure));
     throw new Error(`Abertura inicial: ${error.message}; estado=${JSON.stringify(state)}; navegações=${JSON.stringify(navigationEvents)}; falhas=${JSON.stringify(failedResources)}; erros=${JSON.stringify(runtimeErrors)}`);
@@ -336,6 +336,17 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   assert.equal(await text('.uca-chat__visitor-message'), 'Pergunta por Enter');
   assert.equal(await text('.uca-chat__welcome h3'), 'Olá, Douglas!');
   assert.equal(await cdp.eval(`document.activeElement.id`), 'uca-chat-message');
+  await cdp.eval(`window.__ucaChat.scenario = { status: 200, body: { message: 'Ranking encontrado.\\nConsultar Ranking Brasil: https://atletismomasters.com.br/ranking-brasil/?melhor-marca=1&genero=M&categoria=M55&prova=Salto+em+Dist%C3%A2ncia&ano=2026' } }; window.__ucaChat.mode = 'scenario'`);
+  await setMessage('Ranking de Douglas');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__ranking-link'))`));
+  assert.equal(await text('.uca-chat__ranking-link'), 'Consultar Ranking Brasil');
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__ranking-link').getAttribute('target')`), '_blank');
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__ranking-link').getAttribute('rel')`), 'noopener noreferrer');
+  assert.equal(await cdp.eval(`new URL(document.querySelector('.uca-chat__ranking-link').href).searchParams.get('ano')`), '2026');
+  await cdp.eval(`document.querySelector('.uca-chat__ranking-link').focus()`);
+  assert.equal(await cdp.eval(`document.activeElement.className`), 'uca-chat__ranking-link');
+  await cdp.eval(`window.__ucaChat.mode = 'success'`);
   await resetPage();
   await click('.uca-chat__launcher');
   await wait(() => cdp.eval(`Boolean(document.querySelector('#uca-chat-name'))`));

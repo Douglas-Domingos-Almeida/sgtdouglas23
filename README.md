@@ -46,7 +46,7 @@ fonte da migração inicial.
 
 ## Importação de associados
 
-Instale Python 3 e mantenha `imagens/Associados_ABRAM_SC.ods` fora de publicações e backups
+Instale Python 3.10 ou superior e mantenha `imagens/Associados_ABRAM_SC.ods` fora de publicações e backups
 públicos. O arquivo está ignorado pelo Git e bloqueado pelo servidor de desenvolvimento Vite;
 outros servidores devem bloquear seu acesso separadamente. A planilha contém dados pessoais.
 
@@ -143,8 +143,13 @@ A opção é proibida em produção e também autoriza o acesso autenticado ness
 O Vite não monitora arquivos MP4, pois editores podem bloqueá-los no Windows.
 Após alterar um vídeo, recarregue a página manualmente.
 
-Em **Acesso UCA**, informe `D. NASC` e `BRA` exatamente como estão na planilha. Apenas o
-registro cujo BRA é `ADMBRA 0460` recebe o perfil de administrador; os demais são membros.
+Em **Acesso UCA**, membros informam `D. NASC` exatamente como está na planilha e a
+senha individual ativada em **ABRAM – Carteira**. O BRA sozinho não autentica.
+O perfil administrativo usa uma conta individual separada, nunca data de nascimento/BRA.
+Configure-a no terminal com `npm run admin:setup` (senha forte, entrada oculta), ou forneça
+`ADMIN_USERNAME` e `ADMIN_PASSWORD_HASH` juntos no ambiente protegido. Sem configuração
+administrativa válida, o acesso administrativo fica bloqueado e os membros continuam
+acessando normalmente. O registro reservado da planilha não concede privilégios.
 Após cada acesso válido, a tela gira e apresenta outra tela de acesso idêntica,
 com os campos vazios para novo preenchimento. Durante a sessão, um membro já
 validado não pode ser informado novamente; a mensagem “Membro já registrado! Acesse Cadastro para inserir ou noticia ou depoimento ou video.”
@@ -188,9 +193,16 @@ As contas SQLite anteriores não autenticam mais, e as funções de troca de sen
 de usuários foram desativadas. A autenticação usa a cópia importada no MySQL: alterações
 posteriores na planilha não são sincronizadas automaticamente.
 
-**Risco:** data de nascimento e BRA não são senhas secretas e podem permitir que terceiros
-assumam contas, inclusive a administrativa. Não exponha essa autenticação à internet; substitua-a
-por senhas individuais fortes antes de disponibilizar o sistema publicamente.
+**Migração de membros:** o Acesso UCA reutiliza `carteira_accounts` e seu hash scrypt.
+O esquema padrão é `ABRAM_SC`; se a carteira estiver em outro esquema, configure
+`CARTEIRA_DATABASE` na API principal com o mesmo valor da carteira. O usuário MySQL da
+API precisa de leitura em `ABRAM_SC.Associados` e no esquema das contas. Não há
+fallback para nascimento/BRA. Membros sem senha devem concluir **Primeiro acesso**
+na carteira: BRA, cinco últimos dígitos do CPF e código enviado ao e-mail validado
+pela UCA. A administração vincula o e-mail com `POST /admin/associados/:id/email`;
+o fluxo existente de ativação cria a senha e revoga sessões da carteira. Não foi feita
+migração automática de senhas nem alteração de dados reais. A administração usa
+credencial individual e scrypt; MFA continua como recomendação separada.
 
 ## Configuração de implantação
 
@@ -435,6 +447,56 @@ de histórico, comparação, contagem, evolução, equipe e top N usam os dados 
 disponíveis. O backend calcula melhor marca (maior para distância, menor para tempo),
 média, evolução, quantidade de competições/resultados e comparações equivalentes. Marcas
 de provas, categorias, ambientes ou cronometragens diferentes não são agrupadas.
+
+Perguntas como `Qual o melhor resultado de [atleta]?`, `Qual a melhor marca de [atleta]?`,
+`Qual foi o melhor desempenho de [atleta]?` e `Qual a melhor marca histórica de [atleta]?`
+selecionam no backend a melhor marca individual por prova, considerando categorias diferentes
+sem comparar provas entre si. A categoria mais recente é identificada pelo resultado individual
+mais recente com data; se só houver ano, usa-se a categoria quando ela for inequívoca naquele
+ano. `Qual o recorde pessoal de [atleta]?` usa a mesma análise, sem afirmar recorde oficial.
+Revezamentos e outras marcas coletivas são apresentados separadamente e não determinam a
+categoria atual. Provas combinadas usam a pontuação oficial quando disponível. O Gemini recebe
+a análise pronta e não escolhe marcas; a resposta contextual permanece disponível se ele falhar.
+
+#### Ranking Brasileiro Master no Assistente
+
+Use `Ranking brasileiro` para consultar explicitamente o ranking por marcas da fonte
+oficial. Informe `melhor marca` ou `todas as marcas`; se o modo não estiver claro, o
+Assistente solicita esclarecimento. O nome isolado de um atleta também pode iniciar a
+consulta; quando há coincidências, o Assistente pede filtros discriminantes. Prova,
+categoria, gênero e ano podem ser combinados. O gênero feminino `F` é aceito na
+entrada e enviado como `W`; `todos os anos` omite o parâmetro `ano` da API.
+
+O chat reutiliza o cliente e o cache esportivos existentes. `athletes` descobre nomes,
+`athletes/performance` recupera marcas e escopos, `filters` valida provas dinâmicas e
+`results` consulta o ranking geral. Não há filtro confiável por nome em `results`:
+para confirmar uma posição, o backend consulta o escopo completo e localiza o atleta
+sem filtrar a lista antes de calcular posições. Marcas coletivas continuam coletivas;
+posição de competição e posição de ranking são distintas. A cobertura é parcial
+quando o limite ou a paginação impede comprovar integralidade; páginas repetidas não
+são contabilizadas como novos resultados. Tavily, MySQL, snapshot e RAG não substituem
+a fonte oficial. A política global sem chave Gemini permanece inalterada.
+
+Melhor marca histórica é a melhor marca de todo o histórico da prova solicitada;
+melhor marca anual é calculada separadamente em cada ano e melhor marca por categoria
+fica restrita à categoria solicitada. Para posições, o chat prioriza os campos oficiais
+de ranking anual e de categoria e não usa a colocação da competição como posição geral.
+Se o ranking geral não trouxer o atleta, campos oficiais do desempenho individual podem
+confirmar a posição; sem campo oficial, ela é informada como não confirmada. Resultados
+por ano incluem resumo anual e os registros recuperados em ordem cronológica; a seleção
+do resumo considera todos os registros recuperados antes do limite de 20 apresentados.
+Se houver paginação anunciada, o chat segue as páginas disponíveis até 10 chamadas por
+turno e informa páginas, registros recuperados e total quando a API o fornecer.
+
+As respostas de ranking acrescentam **Consultar Ranking Brasil**, um link para a
+[página pública oficial](https://atletismomasters.com.br/ranking-brasil/) construído
+com `URLSearchParams` a partir dos filtros da consulta `results`. O link preserva o
+modo (`melhor-marca=1` ou `0`), gênero e categoria quando aplicados, e usa `todas`
+para categoria/prova sem filtro e `ano=todos` quando não há ano específico. Perguntas
+como `por ano`, `ano a ano` e `em cada ano` consultam os anos disponíveis separadamente
+e agrupam as posições sem criar uma competição; o link público usa `ano=todos` nesse
+caso. O histórico individual continua sem link de ranking. O link não substitui a
+API nem confirma posições que não foram recuperadas.
 
 O histórico preserva categorias separadas e identifica revezamentos com `is_team` e
 `athletes`: a marca é coletiva, não individual. Posição da competição, ranking anual,
@@ -787,12 +849,15 @@ anterior à Fase 1; nenhuma foi introduzida pelo Assistente UCA:
 
 1. `admin-config.test.js`: a API encerra antes de iniciar porque o teste isola a configuração
    administrativa e também desvia a localização de `mysql.json`; falta fornecer a configuração
-   MySQL separadamente.
+   MySQL separadamente. A homologação final corrigiu a fixture para preservar o caminho MySQL
+   original ao iniciar o servidor filho, sem alterar a política de configuração.
 2. `carteira-integracao.test.js`: a consulta por CPF espera um objeto sem `bra`, mas a API
-   já inclui esse campo no contrato atual.
+   já inclui esse campo no contrato atual. A fixture agora exige o valor `TESTE` do cadastro
+   sintético, preservando o contrato da carteira.
 3. `server.test.js`: acesso anônimo a `/auth/users` espera 401, mas a rota desativada retorna 410.
-4. `server.test.js`: login administrativo espera 200 para usuário/senha aleatórios; a autenticação
-   atual usa `D. NASC` e BRA de `ABRAM_SC.Associados`.
+4. `server.test.js`: login administrativo espera 200 para usuário/senha aleatórios; à época da
+   auditoria, a autenticação usava `D. NASC` e BRA de `ABRAM_SC.Associados`. A remediação
+   posterior separou a credencial administrativa; os testes legados de contas continuam desativados.
 5. `server.test.js`: criação de membros espera 201 em `/auth/users`; a rota desativada retorna 410.
 6. `server.test.js`: troca de senha depende da criação anterior em `/auth/users`, que retorna 410.
 7. `server.test.js`: validação de CSRF espera 403, mas sem sessão válida a API retorna 401.
@@ -801,6 +866,9 @@ anterior à Fase 1; nenhuma foi introduzida pelo Assistente UCA:
 
 Os testes administrativos precisam de fixtures compatíveis com associados e de expectativas
 atualizadas para rotas desativadas; não altere a política de autenticação para fazê-los passar.
+Na homologação final, os testes de acesso anônimo, criação e troca de senha legadas passaram
+a exigir `410` e a mensagem de desativação, preservando também login administrativo, sessão,
+CSRF e cadastro autenticado. O fluxo de associados continua coberto pelos testes próprios.
 
 ### Auditoria Fase 3.1 — comparação com a base Git
 

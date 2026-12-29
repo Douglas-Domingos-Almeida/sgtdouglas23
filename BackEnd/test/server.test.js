@@ -173,10 +173,14 @@ test('CORS aceita as duas origens locais configuradas e rejeita outras', async (
   assert.equal(rejected.headers.get('access-control-allow-origin'), null);
 });
 
-test('anônimos não consultam a base completa nem alteram recursos da API', async () => {
+test('rotas legadas de contas permanecem desativadas e anônimos não alteram recursos da API', async () => {
   const rootResponse = await api('/');
   assert.equal(rootResponse.status, 404);
-  assert.equal((await api('/auth/users')).status, 401);
+  const legacy = await api('/auth/users');
+  assert.equal(legacy.status, 410);
+  assert.deepEqual(await legacy.json(), { message: 'As contas são administradas pela planilha de associados.' });
+  assert.equal((await api('/auth/users/legado')).status, 410);
+  assert.equal((await api('/auth/password', { method: 'POST' })).status, 410);
 
   const requests = [
     ['POST', '/competicoes', { body: '{}' }],
@@ -207,6 +211,13 @@ test('login rejeita credenciais inválidas e não retorna dados sensíveis', asy
   assert.equal(response.headers.get('set-cookie'), null);
 });
 
+test('login legado por data e BRA não cria sessão de membro', async () => {
+  const response = await login('01/02/2000', 'BRA 0001');
+  assert.equal(response.response.status, 401);
+  assert.deepEqual(response.body, { message: 'Usuário ou senha incorretos.' });
+  assert.equal(response.response.headers.get('set-cookie'), null);
+});
+
 test('login administrativo emite cookie protegido e CSRF sem expor credenciais', async () => {
   const { response, body } = await login(adminUsername, adminPassword);
   assert.equal(response.status, 200);
@@ -233,7 +244,7 @@ test('login administrativo emite cookie protegido e CSRF sem expor credenciais',
   });
 });
 
-test('administrador cria membros, que podem usar o cadastro mas não gerenciar usuários', async () => {
+test('administrador não cria nem gerencia contas legadas e mantém acesso ao cadastro', async () => {
   const memberUsername = `uca-member-${crypto.randomBytes(6).toString('hex')}`;
   const memberPassword = crypto.randomBytes(32).toString('base64url');
   const created = await api('/auth/users', {
@@ -242,25 +253,16 @@ test('administrador cria membros, que podem usar o cadastro mas não gerenciar u
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: memberUsername, password: memberPassword, role: 'member' })
   });
-  assert.equal(created.status, 201);
-  const createdBody = await created.json();
-  assert.deepEqual(Object.keys(createdBody).sort(), ['createdAt', 'role', 'username']);
-  assert.equal(createdBody.role, 'member');
-  assert.equal(JSON.stringify(createdBody).includes(memberPassword), false);
+  assert.equal(created.status, 410);
+  assert.deepEqual(await created.json(), { message: 'As contas são administradas pela planilha de associados.' });
 
   const users = await api('/auth/users');
-  assert.equal(users.status, 200);
-  const usersBody = await users.json();
-  assert.equal(usersBody.some((user) => user.username === memberUsername), true);
-  assert.equal(JSON.stringify(usersBody).includes('passwordHash'), false);
+  assert.equal(users.status, 410);
+  assert.deepEqual(await users.json(), { message: 'As contas são administradas pela planilha de associados.' });
 
   const memberLogin = await login(memberUsername, memberPassword);
-  assert.equal(memberLogin.response.status, 200);
-  assert.equal(memberLogin.body.role, 'member');
-  assert.equal(memberLogin.body.username, memberUsername);
-
-  const memberSession = await api('/auth/session', { auth: memberLogin.auth });
-  assert.equal((await memberSession.json()).role, 'member');
+  assert.equal(memberLogin.response.status, 401);
+  assert.deepEqual(memberLogin.body, { message: 'Usuário ou senha incorretos.' });
 
   const memberCompetition = {
     id: crypto.randomUUID(),
@@ -273,22 +275,22 @@ test('administrador cria membros, que podem usar o cadastro mas não gerenciar u
     image: validPng
   };
   const memberWrite = await api('/competicoes', {
-    auth: memberLogin.auth,
+    admin: true,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(memberCompetition)
   });
-  assert.equal(memberWrite.status, 201, 'membros autenticados podem usar as operações de cadastro');
+  assert.equal(memberWrite.status, 201, 'administrador autenticado preserva as operações de cadastro');
   const cleanupMemberRecord = await api(`/competicoes/${memberCompetition.id}`, {
     admin: true,
     method: 'DELETE'
   });
   assert.equal(cleanupMemberRecord.status, 200);
 
-  const memberListUsers = await api('/auth/users', { auth: memberLogin.auth });
-  assert.equal(memberListUsers.status, 403);
+  const memberListUsers = await api('/auth/users', { admin: true });
+  assert.equal(memberListUsers.status, 410);
   const memberCreateUser = await api('/auth/users', {
-    auth: memberLogin.auth,
+    admin: true,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -297,10 +299,10 @@ test('administrador cria membros, que podem usar o cadastro mas não gerenciar u
       role: 'member'
     })
   });
-  assert.equal(memberCreateUser.status, 403);
+  assert.equal(memberCreateUser.status, 410);
 });
 
-test('usuário pode alterar a senha e a senha anterior deixa de autenticar', async () => {
+test('troca de senha legada permanece desativada e não revoga a sessão administrativa', async () => {
   const username = `uca-password-${crypto.randomBytes(6).toString('hex')}`;
   const currentPassword = crypto.randomBytes(32).toString('base64url');
   const newPassword = crypto.randomBytes(32).toString('base64url');
@@ -310,23 +312,22 @@ test('usuário pode alterar a senha e a senha anterior deixa de autenticar', asy
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password: currentPassword, role: 'admin' })
   });
-  assert.equal(created.status, 201);
+  assert.equal(created.status, 410);
 
   const authenticated = await login(username, currentPassword);
-  assert.equal(authenticated.response.status, 200);
+  assert.equal(authenticated.response.status, 401);
   const changed = await api('/auth/password', {
-    auth: authenticated.auth,
+    admin: true,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ currentPassword, newPassword })
   });
-  assert.equal(changed.status, 204);
+  assert.equal(changed.status, 410);
+  assert.deepEqual(await changed.json(), { message: 'As contas são administradas pela planilha de associados.' });
 
-  assert.equal((await login(username, currentPassword)).response.status, 401);
-  assert.equal((await login(username, newPassword)).response.status, 200);
-  assert.deepEqual(await (await api('/auth/session', { auth: authenticated.auth })).json(), {
-    authenticated: false
-  });
+  assert.equal((await login(adminUsername, adminPassword)).response.status, 200);
+  const session = await api('/auth/session');
+  assert.equal((await session.json()).authenticated, true);
 });
 
 test('CSRF e origem são validados antes de qualquer mutação administrativa', async () => {

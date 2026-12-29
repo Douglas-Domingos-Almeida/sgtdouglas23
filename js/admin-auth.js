@@ -86,8 +86,8 @@
     if (!passwordInput || !button) return;
     passwordInput.type = 'password';
     button.classList.remove('admin-auth-dialog__password-toggle--visible');
-    button.setAttribute('aria-label', 'Mostrar BRA');
-    button.setAttribute('title', 'Mostrar BRA');
+    button.setAttribute('aria-label', 'Mostrar senha');
+    button.setAttribute('title', 'Mostrar senha');
     button.setAttribute('aria-pressed', 'false');
   }
 
@@ -714,7 +714,7 @@
       const reveal = passwordInput.type === 'password';
       passwordInput.type = reveal ? 'text' : 'password';
       const toggleButton = event.currentTarget;
-      const label = reveal ? 'Ocultar BRA' : 'Mostrar BRA';
+      const label = reveal ? 'Ocultar senha' : 'Mostrar senha';
       toggleButton.classList.toggle('admin-auth-dialog__password-toggle--visible', reveal);
       toggleButton.setAttribute('aria-label', label);
       toggleButton.setAttribute('title', label);

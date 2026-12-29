@@ -12,14 +12,14 @@ function ranked(value) {
   return match ? Number(match[1]) : null;
 }
 
-function category(value) { return text(value).match(/\b[MWX]\d{2,3}\b/iu)?.[0]?.toUpperCase() || ''; }
+function category(value) { return text(value).match(/\b[MWX](?:\d{2,3}|XX)\b/iu)?.[0]?.toUpperCase() || ''; }
 function year(value) { return text(value).match(/\b(?:19|20)\d{2}\b/u)?.[0] || ''; }
 
 function kind(event) {
   const name = normalize(event);
   if (/\b(?:pentatlo|heptatlo|decatlo|pontos)\b/.test(name)) return null;
   if (/\b(?:salto|saltos|arremesso|lancamento|lancamentos|peso|disco|dardo|martelo|martelete)\b/.test(name)) return 'distance';
-  if (/\b(?:marcha|barreiras|obstaculos|corrida|revezamento|cross|maratona|metros)\b/.test(name) || /^\d+\s*m$/.test(name)
+  if (/\b(?:marcha|barreiras|obstaculos|corrida|revezamento|cross|maratona|metros|milha)\b/.test(name) || /^\d+\s*m$/.test(name)
     || /^\d+\s*x\s*\d+/.test(name) || /^\d+\s*(?:km|k)\b/.test(name)) return 'time';
   return null;
 }
@@ -59,7 +59,11 @@ function comparable(row) {
 
 function categoryOf(row) { return category(row.categoria || row.category || row.categoriaRanking || row.ranking_category); }
 function rowYear(row) { return year(row.ano || row.year || row.anoRanking || row.ranking_year); }
-function isTeam(row) { return Number(row.is_team ?? row.coletivo) > 0 || Boolean(Array.isArray(row.atletas || row.athletes) ? (row.atletas || row.athletes).length : row.atletas || row.athletes); }
+function isTeam(row) {
+  const event = normalize(row.prova || row.event);
+  return Number(row.is_team ?? row.coletivo) > 0 || /\b(?:revezamento|revezamentos|equipe)\b/.test(event) || /^\d+\s*x\b/.test(event)
+    || Boolean(Array.isArray(row.atletas || row.athletes) ? (row.atletas || row.athletes).length : row.atletas || row.athletes);
+}
 function athleteName(row) { return text(row.atleta || row.athlete || row.athlete_id); }
 function competition(row) { return text(row.competicao || row.competition || row.ranking_competition); }
 
@@ -93,12 +97,105 @@ function dateOrder(row) {
 
 function groupKey(row) { return comparable(row); }
 function bestIn(rows) {
-  const valid = rows.map((row) => ({ row, mark: mark(row) })).filter((entry) => entry.mark);
+  const valid = rows.map((row) => ({ row, mark: individualMark(row) })).filter((entry) => entry.mark);
   if (!valid.length) return null;
   const type = valid[0].mark.type;
   if (valid.some((entry) => entry.mark.type !== type)) return null;
-  return valid.reduce((best, entry) => type === 'distance' ? entry.mark.number > best.mark.number ? entry : best
+  return valid.reduce((best, entry) => type !== 'time' ? entry.mark.number > best.mark.number ? entry : best
     : entry.mark.number < best.mark.number ? entry : best);
+}
+
+function combinedEvent(event) {
+  return /\b(?:pentatlo|heptatlo|decatlo|pentathrows|tetrathrows|combinadas?)\b/.test(normalize(event));
+}
+
+function individualMark(row) {
+  const event = row.prova || row.event;
+  const raw = text(row.marcaOriginal ?? row.original_mark ?? row.marca ?? row.mark);
+  if (combinedEvent(event)) {
+    const points = row.pontos ?? row.points;
+    const value = text(points ?? raw);
+    if (!value) return null;
+    const number = value.replace(/\s*(?:pts|pontos)$/iu, '').trim();
+    if (!/^\d+(?:\.\d{3})?$/.test(number)) return null;
+    const parsed = Number(number.replace('.', ''));
+    return Number.isFinite(parsed) ? { number: parsed, type: 'points' } : null;
+  }
+  const type = kind(event);
+  if (!type) return null;
+  for (const value of [raw, text(row.marca || row.mark)]) {
+    const explicitUnit = value.match(/\s*(metros?|m|segundos?|s|pts|pontos)$/iu)?.[1]?.toLowerCase();
+    if (explicitUnit && (type === 'distance' ? !/^(?:m|metros?)$/.test(explicitUnit) : !/^(?:s|segundos?)$/.test(explicitUnit))) return null;
+  }
+  const value = mark(row);
+  return value?.type === type ? value : null;
+}
+
+function individualConditions(row) {
+  return [text(row.ambiente || row.environment), text(row.cronometragem || row.timing)];
+}
+
+function bestIndividual(rows) {
+  const valid = rows.map((row) => ({ row, mark: individualMark(row) })).filter((entry) => entry.mark);
+  if (!valid.length) return null;
+  return valid.reduce((best, entry) => {
+    const type = entry.mark.type;
+    if (type !== best.mark.type) return best;
+    return type === 'time' ? entry.mark.number < best.mark.number ? entry : best : entry.mark.number > best.mark.number ? entry : best;
+  }).row;
+}
+
+function recentIndividualCategory(rows) {
+  const dated = rows.filter((row) => categoryOf(row) && dateOrder(row));
+  const yearOf = (row) => dateOrder(row).slice(0, 4) || rowYear(row);
+  const years = rows.filter((row) => categoryOf(row) && yearOf(row));
+  if (!years.length) return null;
+  const latestYear = years.reduce((best, row) => yearOf(row) > best ? yearOf(row) : best, '');
+  const datedInYear = dated.filter((row) => dateOrder(row).startsWith(latestYear));
+  if (datedInYear.length) {
+    const latest = datedInYear.reduce((best, row) => !best || dateOrder(row) > dateOrder(best) ? row : best, null);
+    const latestDate = dateOrder(latest);
+    const categories = new Set([
+      ...datedInYear.filter((row) => dateOrder(row) === latestDate).map(categoryOf),
+      ...years.filter((row) => !dateOrder(row) && yearOf(row) === latestYear).map(categoryOf)
+    ]);
+    if (categories.size !== 1) return null;
+    return { categoria: categoryOf(latest), data: text(latest.data || latest.event_date || latest.dataOrdenacao || latest.event_date_order), origem: 'data' };
+  }
+  const categories = new Set(years.filter((row) => yearOf(row) === latestYear).map(categoryOf));
+  if (categories.size !== 1) return null;
+  return { categoria: [...categories][0], ano: latestYear, origem: 'ano' };
+}
+
+function individualAnalysis(rows, athlete) {
+  const unique = deduplicate(rows);
+  const individual = unique.filter((row) => !isTeam(row));
+  const categoryInfo = recentIndividualCategory(individual);
+  const events = new Map();
+  for (const row of individual) {
+    const event = text(row.prova || row.event);
+    if (!event) continue;
+    const key = normalize(event);
+    if (!events.has(key)) events.set(key, { prova: event, rows: [] });
+    events.get(key).rows.push(row);
+  }
+  const byConditions = (records) => {
+    const conditions = new Map();
+    for (const row of records) {
+      const key = JSON.stringify(individualConditions(row).map(normalize));
+      if (!conditions.has(key)) conditions.set(key, { ambiente: individualConditions(row)[0], cronometragem: individualConditions(row)[1], rows: [] });
+      conditions.get(key).rows.push(row);
+    }
+    return [...conditions.values()].map(({ rows, ambiente, cronometragem }) => {
+      const result = bestIndividual(rows);
+      return result ? { ...(ambiente ? { ambiente } : {}), ...(cronometragem ? { cronometragem } : {}), resultado: result } : null;
+    }).filter(Boolean);
+  };
+  const provas = [...events.values()].map(({ prova, rows }) => ({
+    prova, historicas: byConditions(rows),
+    categoriaAtual: categoryInfo ? byConditions(rows.filter((row) => categoryOf(row) === categoryInfo.categoria)) : []
+  }));
+  return { atleta: athlete, categoriaMaisRecente: categoryInfo, provas, coletivos: unique.filter(isTeam) };
 }
 
 function groups(rows, key) {
@@ -143,7 +240,7 @@ function statistics(rows, query = {}) {
   const allYears = [...new Set(unique.map(rowYear).filter(Boolean))];
   const byAthlete = new Map();
   for (const row of unique) {
-    const names = isTeam(row) ? text(row.atletas || row.athletes || row.integrantes).split(/,\s*/).map((name) => name.replace(/\s*\([MWX]\d{2,3}\)$/iu, '').trim()).filter(Boolean) : [athleteName(row)].filter(Boolean);
+    const names = isTeam(row) ? text(row.atletas || row.athletes || row.integrantes).split(/,\s*/).map((name) => name.replace(/\s*\([MWX](?:\d{2,3}|XX)\)$/iu, '').trim()).filter(Boolean) : [athleteName(row)].filter(Boolean);
     for (const name of names) {
       if (!byAthlete.has(name)) byAthlete.set(name, []);
       byAthlete.get(name).push(row);
@@ -183,4 +280,4 @@ function formattedNumber(number, type) {
   return `${minutes}:${((rounded % 6000) / 100).toFixed(2).padStart(5, '0').replace('.', ',')}`;
 }
 
-module.exports = { category, year, position, ranked, kind, mark, markNumber, isTeam, athleteName, competition, rowYear, dateOrder, deduplicate, statistics, displayMark, formattedNumber };
+module.exports = { category, year, position, ranked, kind, mark, markNumber, isTeam, athleteName, competition, rowYear, dateOrder, deduplicate, statistics, displayMark, formattedNumber, individualAnalysis, individualMark, bestIndividual };

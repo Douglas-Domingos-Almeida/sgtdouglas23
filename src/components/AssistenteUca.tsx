@@ -19,6 +19,17 @@ const chatErrorNotice = 'Não foi possível responder agora. Verifique sua conex
 
 type ChatEntry = { id: number; role: 'user' | 'assistant'; text: string };
 
+function assistantMessage(text: string) {
+  const lines = text.split('\n');
+  return lines.map((line, index) => {
+    const match = /^Consultar Ranking Brasil: (https:\/\/atletismomasters\.com\.br\/ranking-brasil\/\?[^\s]+)$/.exec(line);
+    let url: URL | undefined;
+    if (match) { try { url = new URL(match[1]); } catch { return <span key={index}>{index ? '\n' : ''}{line}</span>; } }
+    if (url && (url.origin !== 'https://atletismomasters.com.br' || url.pathname !== '/ranking-brasil/' || url.username || url.password || url.hash)) url = undefined;
+    return <span key={index}>{index ? '\n' : ''}{url ? <a className="uca-chat__ranking-link" href={url.href} target="_blank" rel="noopener noreferrer">Consultar Ranking Brasil</a> : line}</span>;
+  });
+}
+
 function chatEndpoint() {
   const dedicated = document.querySelector<HTMLMetaElement>('meta[name="uca-assistente-api-base"]')?.content.trim();
   if (dedicated === '') return null;
@@ -541,7 +552,7 @@ export function AssistenteUca() {
                   {messages.map((entry) => (
                     <div key={entry.id} className={`uca-chat__message${entry.role === 'user' ? ' uca-chat__message--visitor' : ''}`}>
                       <Avatar assistant={entry.role === 'assistant'} name={entry.role === 'assistant' ? 'Assistente UCA' : visitor.name} photo={entry.role === 'user' ? visitor.photo : undefined} />
-                      <div><span className="uca-chat__message-name">{entry.role === 'assistant' ? 'Assistente UCA' : visitor.name}</span><p className={entry.role === 'user' ? 'uca-chat__visitor-message' : 'uca-chat__assistant-message'}>{entry.text}</p></div>
+                      <div><span className="uca-chat__message-name">{entry.role === 'assistant' ? 'Assistente UCA' : visitor.name}</span><p className={entry.role === 'user' ? 'uca-chat__visitor-message' : 'uca-chat__assistant-message'}>{entry.role === 'assistant' ? assistantMessage(entry.text) : entry.text}</p></div>
                     </div>
                   ))}
                   {pending && <div className="uca-chat__message" role="status"><Avatar assistant name="Assistente UCA" /><div><span className="uca-chat__message-name">Assistente UCA</span><p className="uca-chat__assistant-message">Preparando a resposta…</p></div></div>}

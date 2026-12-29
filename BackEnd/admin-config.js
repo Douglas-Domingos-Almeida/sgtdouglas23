@@ -45,7 +45,7 @@ function readAdminConfig(configPath = getAdminConfigPath()) {
   return config;
 }
 
-function loadAdminConfig(environment = process.env) {
+function loadOptionalAdminConfig(environment = process.env) {
   const hasUsername = Boolean(environment.ADMIN_USERNAME);
   const hasPasswordHash = Boolean(environment.ADMIN_PASSWORD_HASH);
   if (hasUsername !== hasPasswordHash) {
@@ -61,7 +61,11 @@ function loadAdminConfig(environment = process.env) {
     }
     return config;
   }
-  const config = readAdminConfig(getAdminConfigPath(environment));
+  return readAdminConfig(getAdminConfigPath(environment));
+}
+
+function loadAdminConfig(environment = process.env) {
+  const config = loadOptionalAdminConfig(environment);
   if (!config) {
     throw new Error(
       'Não há configuração administrativa. Execute "npm run admin:setup" em um terminal interativo para criar uma conta.'
@@ -97,6 +101,7 @@ function writeAdminConfig(config, configPath = getAdminConfigPath()) {
 module.exports = {
   getAdminConfigPath,
   loadAdminConfig,
+  loadOptionalAdminConfig,
   readAdminConfig,
   validateAdminConfig,
   writeAdminConfig

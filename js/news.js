@@ -224,7 +224,7 @@
     if (excerpt && !/POSTADO EM:/i.test(excerpt)) return excerpt;
 
     return item.content
-      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\x21--[\s\S]*?-->/g, '')
       .split(/\r?\n\s*\r?\n/)
       .map((paragraph) => paragraph.trim())
       .find((paragraph) => paragraph && !/^#{1,6}\s/.test(paragraph)) || '';

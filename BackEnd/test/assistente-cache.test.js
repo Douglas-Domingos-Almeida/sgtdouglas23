@@ -272,3 +272,14 @@ test('falhas transitórias 5xx e 429 com espera curta são repetidas uma vez', a
     assert.equal(calls, 2);
   }
 });
+
+test('ranking brasileiro: cache diferencia modo, endpoint, filtros e página sem perder normalização', () => {
+  const params = { filter: 'brasil', type: 'geral', prova: 'Salto em Distância', categoria: 'm55', genero: 'w' };
+  assert.equal(sportsCacheKey('results', params), sportsCacheKey('results', { ...params, categoria: 'M55', genero: 'W' }));
+  assert.notEqual(sportsCacheKey('results', { ...params, melhor_marca: '1' }), sportsCacheKey('results', { ...params, melhor_marca: '0' }));
+  assert.notEqual(sportsCacheKey('results', { ...params, page: 1 }), sportsCacheKey('results', { ...params, page: 2 }));
+  assert.notEqual(sportsCacheKey('results', params), sportsCacheKey('athletes/performance', params));
+  assert.equal(sportsCacheKey('results', { ...params, ano: undefined }), sportsCacheKey('results', params));
+  assert.equal(sportsCacheKey('results', { ...params, ano: 'todos', genero: 'F' }), sportsCacheKey('results', { ...params, genero: 'W' }));
+  assert.equal(sportsCacheKey('filters', { field: 'PROVA' }), sportsCacheKey('filters', { field: 'prova' }));
+});

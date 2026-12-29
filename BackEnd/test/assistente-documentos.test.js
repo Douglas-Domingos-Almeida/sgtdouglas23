@@ -69,6 +69,117 @@ test('roteia documentos, preserva esportes e mantém acompanhamento documental',
   assert.equal(classify('E em 2025?', [{ role: 'user', content: 'Resultados de João Silva em 2026' }]).category, 'sports');
 });
 
+test('ranking brasileiro mantém RAG e snapshot separados de consultas esportivas', async (t) => {
+  let calls = 0;
+  const instance = chat(t, { retrieveResults: async (query) => {
+    calls++;
+    assert.equal(query.rankingBrasil, true);
+    return { status: 'clarify', message: 'Deseja melhor marca ou todas as marcas?' };
+  } });
+  const result = await instance.send('Ranking brasileiro: salto em distância M55');
+  assert.equal(result.status, 200);
+  assert.equal(calls, 1);
+  assert.equal(instance.public(), 0);
+  assert.equal(instance.captured.length, 0);
+  assert.equal(classify('Quais regras do atletismo Master?').category, 'technical');
+});
+
+test('recordes esportivos citam somente documento recuperado com entidade e não inventam marcas', async (t) => {
+  const calls = [];
+  const documents = { retrieve: async (query) => {
+    calls.push(query);
+    return { status: 'found', chunks: [
+      { id: 'norma', title: 'Norma de recordes', file: 'norma.pdf', publisher: 'CBAt', page: 2, text: 'Homologação de recordes brasileiros.', sourcePageUrl: 'https://example.org/norma' },
+      { id: 'irrelevante', title: 'Calendário', file: 'calendario.pdf', publisher: 'UCA', text: 'Eventos da temporada.' }
+    ] };
+  } };
+  const instance = chat(t, { documents, retrieveResults: async () => ({ status: 'found', fonte: 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/',
+    consultadoEm: '2026-12-23T12:00:00Z', resultados: [{ atleta: 'Douglas Silva', prova: '100m', marca: '11,20', recorde: 'R' }] }),
+    client: { models: { generateContent: async () => ({ text: '{"explicacao":"Confira os registros oficiais."}' }) } } });
+  const result = await instance.send('Quais são os recordes brasileiros de Douglas Silva?');
+  assert.equal(result.status, 200);
+  assert.equal(calls[0].category, 'technical');
+  assert.match(result.body.message, /Entidade: CBAt/);
+  assert.match(result.body.message, /https:\/\/example.org\/norma/);
+  assert.doesNotMatch(result.body.message, /Calendário|99,99/);
+  assert.match(result.body.message, /nota de recorde da API não confirma/i);
+  assert.doesNotMatch(instance.captured[0]?.contents?.[0]?.parts?.[0]?.text || '', /example.org\/norma/);
+  const empty = chat(t, { documents: { retrieve: async () => ({ status: 'empty', chunks: [] }) },
+    retrieveResults: async () => ({ status: 'found', resultados: [{ atleta: 'Douglas Silva', marca: '11,20' }] }) });
+  assert.match((await empty.send('Quais recordes oficiais de Douglas Silva?')).body.message, /não foi possível confirmar a entidade responsável/i);
+});
+
+test('melhoria incremental: recordes distinguem entidade da API, publicadora e reconhecimento comprovado', async (t) => {
+  const documents = (text) => ({ retrieve: async () => ({ status: 'found', chunks: [
+    { id: 'norma', title: 'Norma de recordes', file: 'norma.pdf', publisher: 'CBAt', text, sourcePageUrl: 'https://example.org/norma' }
+  ] }) });
+  const sports = { status: 'found', resultados: [{ atleta: 'Douglas Silva', prova: '100m', marca: '11,20', entidade: 'Federação X', recorde: 'R' }] };
+  const instance = (text) => chat(t, { documents: documents(text), retrieveResults: async () => sports,
+    client: { models: { generateContent: async () => ({ text: '{"explicacao":"Confira os registros oficiais."}' }) } } });
+  const generic = await instance('A CBAt publica normas de homologação de recordes brasileiros.').send('Quais recordes brasileiros de Douglas Silva?');
+  assert.match(generic.body.message, /Entidade informada pela API: Federação X/);
+  assert.match(generic.body.message, /Entidade: CBAt \(publicadora do documento\)/);
+  assert.match(generic.body.message, /Não foi possível confirmar a entidade responsável pelo reconhecimento/i);
+  const confirmed = await instance('A CBAt é a entidade responsável pelo reconhecimento de recordes brasileiros.').send('Quais recordes brasileiros de Douglas Silva?');
+  assert.match(confirmed.body.message, /Entidade responsável pelo reconhecimento do recorde: CBAt/);
+  assert.match(confirmed.body.message, /Entidade informada pela API: Federação X/);
+  assert.match(confirmed.body.message, /https:\/\/example.org\/norma/);
+  const world = await instance('Os recordes mundiais têm sua homologação solicitada pela CBAt, dentro das regras da WA.').send('Quais recordes mundiais de Douglas Silva?');
+  assert.match(world.body.message, /Não foi possível confirmar a entidade responsável pelo reconhecimento/i);
+  assert.doesNotMatch(world.body.message, /Entidade responsável pelo reconhecimento do recorde: CBAt/);
+  const named = await instance('A WMA é responsável pelo reconhecimento de recordes mundiais.').send('Quais recordes mundiais de Douglas Silva?');
+  assert.match(named.body.message, /Entidade responsável pelo reconhecimento do recorde: WMA/);
+});
+
+test('melhoria incremental: Norma 08 confirma responsabilidade brasileira sem inferir responsabilidade mundial', async (t) => {
+  const sports = { status: 'found', resultados: [{ atleta: 'Douglas Silva', prova: '100m', marca: '11,20', recorde: 'R' }] };
+  const instance = chat(t, { documents: createDocumentService(), retrieveResults: async () => sports,
+    client: { models: { generateContent: async () => ({ text: '{"explicacao":"Confira os registros oficiais."}' }) } } });
+  const brazil = await instance.send('Quais recordes brasileiros de Douglas Silva segundo a CBAt?');
+  assert.match(brazil.body.message, /Entidade responsável pelo reconhecimento do recorde: CBAt/);
+  assert.match(brazil.body.message, /Norma 08/);
+  const world = await instance.send('Quais recordes mundiais de Douglas Silva segundo a CBAt?');
+  assert.match(world.body.message, /Não foi possível confirmar a entidade responsável pelo reconhecimento/i);
+});
+
+test('memória 1.0.2: WMA recupera regras técnicas de saltos nas páginas 18 e 19', async () => {
+  const documents = createDocumentService();
+  const all = await documents.retrieve({ category: 'technical', message: 'Quais são as regras da WMA para provas de salto?' });
+  assert.equal(all.status, 'found');
+  assert.deepEqual(all.chunks.map((chunk) => chunk.page).sort(), [18, 19]);
+  assert.ok(all.chunks.some((chunk) => /Rule 26 Vertical Jumps/.test(chunk.text)));
+  assert.ok(all.chunks.some((chunk) => /Rule 30 Long Jump/.test(chunk.text) && /Rule 31 Triple Jump/.test(chunk.text)));
+  const horizontal = await documents.retrieve({ category: 'technical', message: 'Quais são as regras da WMA para salto em distância e salto triplo?' });
+  assert.deepEqual(horizontal.chunks.map((chunk) => chunk.page), [19]);
+  const vertical = await documents.retrieve({ category: 'technical', message: 'Quais são as regras da WMA para salto em altura e salto com vara?' });
+  assert.deepEqual(vertical.chunks.map((chunk) => chunk.page).sort(), [18, 19]);
+});
+
+test('memória 1.0.2: evidência insuficiente de saltos informa limitação e preserva fontes', async (t) => {
+  const documents = { retrieve: async () => ({ status: 'found', chunks: [
+    { id: 'eventos', title: 'WMA eventos', file: 'wma.pdf', publisher: 'WMA', format: 'pdf', page: 5, text: 'High Jump, Pole Vault, Long Jump e Triple Jump são eventos.' }
+  ] }) };
+  const instance = chat(t, { documents });
+  const result = await instance.send('Quais são as regras da WMA para provas de salto?');
+  assert.equal(result.status, 200);
+  assert.match(result.body.message, /não contêm regras técnicas suficientes/i);
+  assert.match(result.body.message, /WMA/);
+  assert.match(result.body.message, /p\. 5/);
+  assert.equal(instance.captured.length, 0);
+});
+
+test('memória 1.0.2: fallback de Gemini em saltos mantém páginas e regras recuperadas', async (t) => {
+  const documents = { retrieve: async () => ({ status: 'found', chunks: [
+    { id: 'saltos', title: 'WMA regras', file: 'wma.pdf', publisher: 'WMA', format: 'pdf', page: 19, text: 'Rule 29 Horizontal Jumps. Rule 30 Long Jump. Rule 31 Triple Jump.' }
+  ] }) };
+  const instance = chat(t, { documents, client: { models: { generateContent: async () => { throw new Error('indisponível'); } } } });
+  const result = await instance.send('Quais são as regras da WMA para provas de salto?');
+  assert.equal(result.status, 200);
+  assert.match(result.body.message, /Não foi possível elaborar a redação/);
+  assert.match(result.body.message, /regras 29, 30, 31/);
+  assert.match(result.body.message, /p\. 19/);
+});
+
 test('perguntas explícitas de calendário e associação não são absorvidas pelo acompanhamento documental', () => {
   const history = [{ role: 'user', content: 'Qual é a história oficial da UCA?' }, { role: 'assistant', content: documentUnavailable }];
   for (const question of ['E qual é o calendário de eventos?', 'Qual é a programação da próxima competição?', 'Onde encontro a agenda?']) assert.equal(classify(question, history).category, 'calendar', question);

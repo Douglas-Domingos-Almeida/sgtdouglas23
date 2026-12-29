@@ -729,6 +729,15 @@
   overflow-wrap: anywhere;
 }
 
+.uca-chat__ranking-link {
+  color: var(--uca-burgundy-dark);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.uca-chat__ranking-link:focus-visible { outline: 2px solid var(--uca-burgundy-dark); outline-offset: 3px; }
+
 .uca-chat__chat-error {
   display: grid;
   gap: 6px;

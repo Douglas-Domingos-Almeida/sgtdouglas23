@@ -4,6 +4,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../js/news.js', import.meta.url), 'utf8');
+const summaryStart = source.indexOf('  function getSummary(item)');
+const summaryEnd = source.indexOf('  function hasAvailableCover(item)', summaryStart);
+assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
+const getSummary = vm.runInThisContext(`(${source.slice(summaryStart, summaryEnd).trim()})`);
 const autoplayStart = source.indexOf('  function syncHomeCarouselAutoplay()');
 const autoplayEnd = source.indexOf('  function updateHomeCarousel()', autoplayStart);
 const controlsStart = source.indexOf('  function initializeHomeCarouselControls()');
@@ -113,4 +117,11 @@ test('the existing news pause control remains effective', () => {
   homeCarouselToggle.dispatch('click');
   advance(5000);
   assert.equal(currentIndex(), 1);
+});
+
+test('news summary preserves excerpts and strips multiline HTML comments without changing fallback', () => {
+  assert.equal(getSummary({ excerpt: 'Resumo explícito', content: 'Corpo' }), 'Resumo explícito');
+  assert.equal(getSummary({ excerpt: 'POSTADO EM: 29/12/2026', content: '# Título\n\n<!-- oculto\ncontinuação -->\n\nResumo visível\n\nOutro parágrafo' }), 'Resumo visível');
+  assert.equal(getSummary({ content: '<!-- oculto -->Texto visível<!-- outro -->' }), 'Texto visível');
+  assert.equal(getSummary({ content: '# Somente título\n\n<!-- oculto -->' }), '');
 });

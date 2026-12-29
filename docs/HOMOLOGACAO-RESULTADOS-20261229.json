@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-29",
+  "project": "Assistente UCA",
+  "baseCommitBeforeConsolidation": "fd4638d7b5228eb18901496e9ce74e357bacb23f",
+  "tag": "homologacao-assistente-uca-20261229",
+  "commands": [
+    {
+      "command": "npm test",
+      "result": "passed",
+      "suites": [
+        { "name": "Assistente", "passed": 207, "failed": 0, "skipped": 0 },
+        { "name": "Backend", "passed": 268, "failed": 0, "skipped": 0 },
+        { "name": "Central e navegação", "passed": 7, "failed": 0, "skipped": 0 },
+        { "name": "Notícias", "passed": 4, "failed": 0, "skipped": 0 }
+      ],
+      "total": 486
+    },
+    { "command": "npm run typecheck", "result": "passed" },
+    { "command": "npm run test:assistente:browser", "result": "passed", "viewports": ["360x640", "667x375", "768x1024", "1280x720"] },
+    { "command": "node --test scripts/registration-access.test.js", "result": "passed", "passed": 17, "failed": 0 },
+    { "command": "python -m unittest test_importar_associados test_importar_resultados", "result": "passed", "passed": 7, "failed": 0 },
+    { "command": "python BackEnd/test/read-associados-ods.test.py", "result": "passed", "passed": 2, "failed": 0 },
+    { "command": "npm audit --json (raiz e BackEnd)", "result": "passed", "vulnerabilities": 0 },
+    { "command": "pip-audit --disable-pip --no-deps -r <15 pins explícitos>", "result": "passed", "dependencies": 15, "vulnerabilities": 0 },
+    { "command": "Semgrep p/javascript e p/owasp-top-ten", "result": "passed_with_triaged_warnings", "files": 101, "rules": 80, "parseErrors": 0, "applicationWarnings": 1, "toolWarnings": 3 },
+    { "command": "Semgrep p/python e p/owasp-top-ten", "result": "passed", "files": 11, "rules": 156, "parseErrors": 0, "findings": 0 },
+    { "command": "git diff --check", "result": "passed" }
+  ],
+  "officialApi": {
+    "realPublicGets": 8,
+    "status": 200,
+    "historicalMark": "6,16 m",
+    "annualMark2026": "4,61 m",
+    "annualRanking2026": 8,
+    "categoryRankingM55": 43
+  },
+  "pending": ["DAST em ambiente autorizado", "MFA administrativo depende de aprovação", "Migração operacional de membros sem senha"],
+  "productionAuthorized": false
+}
