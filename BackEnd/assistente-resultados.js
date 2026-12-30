@@ -863,23 +863,25 @@ function samePresentationResult(left, right) {
 function individualPresentation(source, answer) {
   const analysis = source.analiseIndividual;
   if (source.filtros?.bestScope === 'historical') return historicalPresentation(source, answer);
-  const lines = [sportsExplanation(answer, source)];
+  const athlete = source.filtros?.athlete || analysis.atleta;
+  const lines = [];
+  if (athlete) lines.push(`Melhores resultados — ${athlete}${analysis.provas.length === 1 ? ` — ${analysis.provas[0].prova}` : ''}`);
+  const explanation = sportsExplanation(answer, source);
+  if (!athlete || !source.filtros?.event || explanation !== sportsExplanation(undefined, source)) lines.push(explanation);
   const requested = source.filtros?.category;
   if (source.filtros?.personalRecord) lines.push('Recorde pessoal é tratado aqui como a melhor marca individual recuperada; não é uma afirmação de recorde oficial.');
   if (analysis.provas.length > 1) lines.push('As provas diferentes não são comparadas entre si.');
   if (!analysis.categoriaMaisRecente && !requested) lines.push('A categoria atual não pôde ser confirmada pelos resultados individuais recuperados.');
   const conditions = (entry) => [entry.ambiente, entry.cronometragem].filter(Boolean).join(' | ');
-  const details = (row) => {
-    const fields = ['categoria', 'competicao', 'data', 'ano', 'posicao', 'equipe', 'vento', 'local'];
-    return fields.filter((key) => row[key] !== undefined && row[key] !== '').map((key) => `${sportsLabels[key]}: ${String(row[key]).replace(/[\r\n\u2028\u2029]/g, ' ')}`).join(' | ');
-  };
+  const details = (row) => individualDetails(row);
   const markLine = (entry, title, prova) => {
     const row = entry.resultado;
     const suffix = conditions(entry);
-    const display = displayMark(row) || (row.pontos ? `Pontuação: ${row.pontos}` : 'não informada');
-    const points = row.pontos && !/\b(?:pts|pontos|pontua[cç][aã]o)\b/i.test(display) ? ` | Pontuação: ${row.pontos}` : '';
-    return `${title} — ${prova}: ${display}${suffix ? ` (${suffix})` : ''}${points}${details(row) ? ` | ${details(row)}` : ''}`;
+    const display = readableMark(row);
+    const points = row.pontos ? ` | Pontuação: ${row.pontos}` : '';
+    return `${title} — ${prova}: ${display}${suffix ? ` (${suffix})` : ''}${points}${details(row) ? `\n${details(row)}` : ''}`;
   };
+  const summaries = [];
   for (const event of analysis.provas) {
     if (!event.historicas.length) lines.push(`Não há marca comparável suficiente para ${event.prova} nos registros recuperados.`);
     if (!requested) for (const entry of event.historicas) {
@@ -891,13 +893,23 @@ function individualPresentation(source, answer) {
         lines.push(markLine(entry, `Melhor marca na categoria ${analysis.categoriaMaisRecente.categoria}`, event.prova));
       }
     }
+    const historical = event.historicas.length === 1 ? event.historicas[0].resultado : null;
+    const current = event.categoriaAtual.length === 1 ? event.categoriaAtual[0].resultado : null;
+    if (historical && current && !requested && samePresentationResult(historical, current)) {
+      summaries.push(`A melhor marca histórica também é a melhor marca recuperada na categoria ${analysis.categoriaMaisRecente.categoria} em ${event.prova}.`);
+    } else {
+      const eventPhrase = /^salto\b/i.test(event.prova) ? `no ${event.prova.toLocaleLowerCase('pt-BR')}` : `na prova de ${event.prova}`;
+      if (historical && !requested) summaries.push(`A melhor marca histórica${athlete ? ` de ${athlete}` : ''} ${eventPhrase} é de ${readableMark(historical)}${historical.categoria ? `, obtida na categoria ${historical.categoria}` : ''}${historyYear(historical) ? `, em ${historyYear(historical)}` : ''}.`);
+      if (current && (!requested || !source.filtros?.year)) summaries.push(`Na categoria ${analysis.categoriaMaisRecente.categoria}, a melhor marca recuperada${analysis.provas.length > 1 ? ` em ${event.prova}` : ''} é de ${readableMark(current)}${historyYear(current) ? `, obtida em ${historyYear(current)}` : ''}.`);
+    }
   }
+  if (summaries.length) lines.push(`Resumo dos desempenhos\n${summaries.join('\n')}`);
   const scope = analysis.provas[0];
   const single = analysis.provas.length === 1 && scope.historicas.length === 1 && scope.categoriaAtual.length <= 1;
   if (single && scope.historicas[0]?.resultado) {
     const best = scope.historicas[0].resultado;
     const others = (source.resultados || []).filter((row) => !isTeam(row) && normalize(row.prova) === normalize(scope.prova) && !samePresentationResult(row, best));
-    if (others.length && source.filtros?.year) lines.push(`Outros resultados encontrados em ${source.filtros.year}:\n${others.map((row) => `- ${row.competicao || 'Competição não informada'}: ${displayMark(row) || 'marca não informada'}${row.vento ? `; vento: ${row.vento}` : ''}.`).join('\n')}`);
+    if (others.length && source.filtros?.year) lines.push(`Outros resultados encontrados em ${source.filtros.year}:\n${others.map((row) => `- ${row.competicao || 'Competição não informada'}: ${displayMark(row) || 'marca não informada'}${readableWind(row.vento) ? `; vento: ${readableWind(row.vento)}` : ''}.`).join('\n')}`);
   }
   if (analysis.coletivos.length) {
     lines.push('Resultados coletivos (não entram na comparação individual):');
@@ -911,6 +923,19 @@ function individualPresentation(source, answer) {
   if (source.coberturaParcial) lines.push('A cobertura da API é parcial; não é possível afirmar que todos os registros foram consultados. Refine os filtros.');
   if (source.apresentacaoParcial) lines.push(`A apresentação foi limitada a ${source.quantidadeNoContexto || 0} registros; a seleção considerou os registros recuperados antes desse limite.`);
   return lines.filter(Boolean).join('\n\n');
+}
+
+function individualDetails(row) {
+  const lines = [];
+  if (row.categoria) lines.push(`Categoria: ${row.categoria}`);
+  const fields = ['competicao', 'data', 'posicao', 'equipe', 'vento', 'local', 'rankingAno', 'rankingCategoria', 'rankingHistorico', 'rankingGeral', 'rankingProva'];
+  for (const key of fields) {
+    const raw = row[key];
+    if (raw === undefined || raw === '') continue;
+    const formatted = key === 'vento' ? readableWind(raw) : key === 'posicao' ? String(raw).replace(/^(\d+)-f$/i, '$1º lugar') : String(raw).replace(/[\r\n\u2028\u2029]/g, ' ');
+    if (formatted) lines.push(`- ${sportsLabels[key]}: ${formatted}`);
+  }
+  return lines.join('\n');
 }
 
 function readableMark(row) {

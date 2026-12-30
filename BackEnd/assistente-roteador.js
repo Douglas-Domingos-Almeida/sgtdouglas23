@@ -70,13 +70,16 @@ function athleteName(message) {
   if (quoted && (validName(quoted[1]) || singleAthlete(quoted[1]))) return validName(quoted[1]) || singleAthlete(quoted[1]);
   const explicit = message.match(/(?:\b(?:nome(?:\s+(?:do|da|de))?\s+atleta|atleta(?:\s+chamad[oa])?|desempenho|hist[oó]rico|marcas?|resultados?|classifica[cç][aã]o|ranking|recordes?)\s+(?:(?:do|da|de|dos|das|para|por|sobre)\s+)?(?:o\s+atleta\s+|a\s+atleta\s+|atleta\s+)?)([^?!,;]{2,120})/iu);
   const count = message.match(/\b(?:quantas|quantos|quantidade de|numero de)\s+competi[cç][oõ]es\s+(?:(?:do|da|de|dos|das)\s+)?(?:atleta\s+)?([^?!,;]{2,120})/iu);
-  const generic = message.match(/\b(?:do atleta|da atleta|de atleta|do|da|de|sobre|para)\s+([^?!,;]{2,120})/iu);
-  for (const candidate of [count?.[1], explicit?.[1], generic?.[1]]) {
+  const generic = [...message.matchAll(/\b(?:do atleta|da atleta|de atleta|do|da|de|sobre|para)\s+(?=([^?!,;]{2,120}))/giu)].map((match) => match[1]);
+  for (const candidate of [count?.[1], explicit?.[1], ...generic]) {
     if (!candidate) continue;
     if (candidate === explicit?.[1] && /^(?:brasileir[oa]s?|master|nacional|geral|por marcas|de marcas|anual)\b/iu.test(candidate)) continue;
     const cleaned = candidate.replace(/^(?:hist[oó]ric[ao]s?|pessoal|individual|oficial|oficiais|mundia(?:l|is)|brasileir[oa]s?|estadua(?:l|is))\s+(?:(?:do|da|de|dos|das)\s+)?/iu, '')
       .split(/,|\s+(?:(?:em|no|na|nos|nas|durante|pela|pelo|entre|ao|aos|desde|at[eé])\s+|por\s+(?:ano|temporada|categoria|prova|competi[cç][aã]o)|(?:na|no|da|do)\s+(?:competi[cç][aã]o|campeonato)|(?:ano|categoria|prova|g[eê]nero|competi[cç][aã]o|campeonato|torneio|trof[eé]u|ta[cç]a|copa|nascimento|nascido|nascida|cpf|email|telefone|obteve|obter|conquistou|venceu|ganhou|teve|fez|participou|alcan[cç]ou|atingiu|ficou|registrou|apresentou|competiu|correu|tem|possui|realizou)\b)/iu)[0]
       .replace(/\s+(?:em|no|na|durante)\s*$/iu, '').trim();
+    const event = eventName(candidate);
+    const eventText = normalize(event);
+    if (event && (normalize(cleaned) === eventText.split(' ')[0] || normalize(cleaned).startsWith(`${eventText} `))) continue;
     const name = validName(cleaned) || singleAthlete(cleaned);
     if (name) return name;
   }

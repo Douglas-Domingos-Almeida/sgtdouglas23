@@ -985,6 +985,58 @@ function individualService(rows, options = {}) {
   return { retrieve, calls };
 }
 
+test('melhores resultados: prova antes do nome preserva o atleta e apresenta os dados oficiais no chat', async () => {
+  const question = 'quais os melhores resultados na prova de salto em distancia de Douglas Domingos de Almeida';
+  const route = classify(question);
+  assert.equal(route.query.athlete, douglas);
+  assert.equal(route.query.event, 'Salto em Distância');
+  assert.equal(route.query.operation, 'best');
+  assert.equal(classify('Quais os melhores resultados na prova de 100 metros de João da Silva?').query.athlete, 'João da Silva');
+  assert.equal(classify('Quais os melhores resultados na prova de salto triplo de Douglas Domingos de Almeida?').query.athlete, douglas);
+  assert.equal(classify('Quais os melhores resultados no salto em distância de Douglas Domingos de Almeida?').query.athlete, douglas);
+  assert.equal(classify('Quais os melhores resultados na prova de salto em distância?').query.athlete, '');
+
+  const rows = douglasRows().filter((row) => row.event === 'Salto em Distância').map((row) => ({
+    ...row, ...(row.id === '4' ? { event_location: 'Porto Alegre, RS' } : row.id === '3' ? { event_location: 'Timbó, SC' } : {})
+  }));
+  rows.unshift({ id: '7', athlete: douglas, event: 'Salto em Distância', category: 'M55', year: 2026, mark: '4,49 (-0,3)', original_mark: '4,49', wind: '-0,3', competition: 'Taça SC Master', event_date: '21/11/2026', position: '1-f', team: 'UCA' });
+  const fixture = individualService(rows);
+  const instance = chat({ retrieveResults: fixture.retrieve });
+  const result = await instance.send(question);
+  assert.equal(result.status, 200);
+  assert.equal(fixture.calls[0].searchParams.get('q'), douglas);
+  assert.equal(fixture.calls[1].searchParams.get('athlete'), douglas);
+  assert.equal(fixture.calls[1].searchParams.get('melhor_marca'), '0');
+  const message = result.body.message;
+  assert.ok(message.startsWith('Melhores resultados — Douglas Domingos de Almeida — Salto em Distância'));
+  assert.match(message, /Melhores resultados — Douglas Domingos de Almeida — Salto em Distância/);
+  assert.match(message, /Melhor marca histórica — Salto em Distância: 6,16 m/);
+  assert.match(message, /Melhor marca na categoria M55 — Salto em Distância: 4,61 m/);
+  assert.match(message, /Categoria: M35\n- Competição: Troféu Brasil\n- Data: 15\/11\/2007\n- Posição: 1º lugar\n- Equipe: CIAVE\n- Vento: \+0,3 m\/s\n- Local: Porto Alegre/);
+  assert.match(message, /Categoria: M55\n- Competição: Brazil Master Games\n- Data: 02\/05\/2026\n- Posição: 1º lugar\n- Equipe: UCA\n- Local: Timbó/);
+  assert.match(message, /Resumo dos desempenhos\nA melhor marca histórica de Douglas Domingos de Almeida no salto em distância é de 6,16 m, obtida na categoria M35, em 2007\./);
+  assert.match(message, /Na categoria M55, a melhor marca recuperada é de 4,61 m, obtida em 2026\./);
+  assert.match(message, /Fonte: https:\/\/atletismomasters/);
+  assert.doesNotMatch(message, /Vento: si|Vento: 0,0|Salto Triplo|Aderico|1-f|Posição no ranking: 1\b/);
+});
+
+test('melhores resultados: omite dados ausentes, preserva ranking separado e não atribui vento desconhecido', () => {
+  const { sportsPresentation } = require('../assistente-resultados');
+  const base = { atleta: douglas, prova: 'Salto em Distância', categoria: 'M55', ano: '2026', marca: '4,61', vento: 'si', posicao: '1-f', rankingAno: '8', rankingCategoria: '43' };
+  const output = sportsPresentation({ filtros: { operation: 'best', athlete: douglas, event: 'Salto em Distância' }, resultados: [base] });
+  assert.match(output, /Melhor marca histórica e na categoria M55 — Salto em Distância: 4,61 m/);
+  assert.match(output, /Posição: 1º lugar/);
+  assert.match(output, /Ranking no ano: 8/);
+  assert.match(output, /Ranking na categoria: 43/);
+  assert.doesNotMatch(output, /Vento:|Equipe:|Local:|Competição:|Data:/);
+  assert.equal((output.match(/4,61 m/g) || []).length, 1);
+  const unknown = sportsPresentation({ filtros: { operation: 'best', athlete: douglas, event: 'Salto em Distância' },
+    resultados: [{ ...base, posicao: '3-s', rankingAno: undefined, rankingCategoria: undefined, vento: '-0,3' }] });
+  assert.match(unknown, /Posição: 3-s/);
+  assert.match(unknown, /Vento: -0,3 m\/s/);
+  assert.doesNotMatch(unknown, /Ranking no ano|Ranking na categoria/);
+});
+
 test('homologação: melhor marca histórica não herda agrupamento anual e apresenta Douglas no formato solicitado', async () => {
   const fixture = individualService(douglasRows());
   const instance = chat({ retrieveResults: fixture.retrieve });
@@ -1191,9 +1243,11 @@ test('melhor resultado individual: Douglas tem melhor histórica por prova e cat
   assert.deepEqual(triple.categoriaAtual, []);
   assert.equal(result.analiseIndividual.coletivos.length, 1);
   const output = require('../assistente-resultados').sportsPresentation(result);
-  assert.match(output, /Melhor marca histórica — Salto em Distância: 6,16 \(\+0,3\)/);
+  assert.match(output, /Melhor marca histórica — Salto em Distância: 6,16 m/);
+  assert.match(output, /Vento: \+0,3 m\/s/);
   assert.match(output, /Melhor marca na categoria M55 — Salto em Distância: 4,61/);
-  assert.match(output, /Melhor marca histórica — Salto Triplo: 12,49 \(\+0,1\)/);
+  assert.match(output, /Melhor marca histórica — Salto Triplo: 12,49 m/);
+  assert.match(output, /Vento: \+0,1 m\/s/);
   assert.match(output, /Resultado coletivo/);
   assert.match(output, /Integrantes da equipe: Walter/);
   assert.doesNotMatch(output, /Confira os registros oficiais encontrados para os filtros informados|melhor desempenho absoluto/i);
@@ -1239,7 +1293,8 @@ test('melhor resultado individual: cobertura parcial, API vazia, vento ausente e
   assert.equal(partial.coberturaParcial, true);
   const output = require('../assistente-resultados').sportsPresentation(partial);
   assert.match(output, /cobertura da API é parcial/i);
-  assert.match(output, /4,13 \(0,0\)/);
+  assert.match(output, /4,13 m/);
+  assert.match(output, /Vento: 0,0 m\/s/);
   const empty = await individualService([]).retrieve(classify(`Qual o melhor resultado de ${douglas}?`).query);
   assert.equal(empty.status, 'empty');
   const noWind = { ...rows[2], wind: undefined };
@@ -1456,7 +1511,7 @@ test('melhoria incremental: melhor marca histórica e recente igual aparece uma 
   assert.equal((output.match(/11,20/g) || []).length, 1);
   assert.match(output, /Evento A/);
   assert.match(output, /01\/01\/2026/);
-  assert.match(output, /1-f/);
+  assert.match(output, /Posição: 1º lugar/);
   assert.match(output, /Vento: 0,0/);
   assert.doesNotMatch(output, /Melhor marca localizada/);
   const distinct = sportsPresentation({ filtros: { operation: 'best', athlete: 'Douglas Silva' }, resultados: [

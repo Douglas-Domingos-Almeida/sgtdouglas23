@@ -21,13 +21,55 @@ type ChatEntry = { id: number; role: 'user' | 'assistant'; text: string };
 
 function assistantMessage(text: string) {
   const lines = text.split('\n');
-  return lines.map((line, index) => {
+  const results = lines.some((line) => /^Melhores resultados — .+/.test(line));
+  const titleEvent = lines.find((line) => /^Melhores resultados — .+/.test(line))?.split(' — ')[2];
+  const output: ReactNode[] = [];
+  let summaryContent = false;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (results && line.startsWith('- ')) {
+      const items = [];
+      while (index < lines.length && lines[index].startsWith('- ')) {
+        items.push(<li key={index}>{lines[index].slice(2)}</li>);
+        index++;
+      }
+      index--;
+      output.push(<ul className="uca-chat__result-details" key={index}>{'\n'}{items}</ul>);
+      continue;
+    }
+    const title = /^Melhores resultados — .+/.test(line);
+    const summary = line === 'Resumo dos desempenhos';
+    const section = /^(Melhor marca (?:histórica(?: e na categoria [MWX](?:\d{2,3}|XX))?|na categoria [MWX](?:\d{2,3}|XX))) — (.+?): (.+)$/.exec(line);
+    if (title || summary || section) {
+      if (summary) summaryContent = true;
+      const Heading = title ? 'h4' : 'h5';
+      output.push(<Heading className={title ? 'uca-chat__result-title' : summary ? 'uca-chat__result-summary' : 'uca-chat__result-section'} key={index}>
+        {section ? <>{section[1]}{titleEvent === section[2] ? '' : ` — ${section[2]}`}: <strong className="uca-chat__result-mark">{section[3]}</strong></> : line}
+      </Heading>);
+      continue;
+    }
+    if (results && /^Categoria: [MWX](?:\d{2,3}|XX)$/.test(line)) {
+      output.push(<span key={index}>{index ? '\n' : ''}<strong className="uca-chat__result-category">{line}</strong></span>);
+      continue;
+    }
+    const source = /^Fonte: (https:\/\/atletismomasters\.com\.br\/wp-json\/atletismo-rankings\/v1\/)(.*)$/.exec(line);
+    if (source) {
+      summaryContent = false;
+      output.push(<span key={index}>{index ? '\n' : ''}Fonte: <a className="uca-chat__ranking-link uca-chat__source-link" href={source[1]} target="_blank" rel="noopener noreferrer">API oficial de Atletismo Masters</a>{source[2]}</span>);
+      continue;
+    }
+    if (results && summaryContent && line) {
+      const parts = line.split(/(\d+[.,]\d+\s*m\b)/);
+      output.push(<span key={index}>{index ? '\n' : ''}{parts.map((part, partIndex) => /^\d+[.,]\d+\s*m$/.test(part) ? <strong key={partIndex}>{part}</strong> : part)}</span>);
+      continue;
+    }
     const match = /^Consultar Ranking Brasil: (https:\/\/atletismomasters\.com\.br\/ranking-brasil\/\?[^\s]+)$/.exec(line);
     let url: URL | undefined;
-    if (match) { try { url = new URL(match[1]); } catch { return <span key={index}>{index ? '\n' : ''}{line}</span>; } }
+    if (match) { try { url = new URL(match[1]); } catch { output.push(<span key={index}>{index ? '\n' : ''}{line}</span>); continue; } }
     if (url && (url.origin !== 'https://atletismomasters.com.br' || url.pathname !== '/ranking-brasil/' || url.username || url.password || url.hash)) url = undefined;
-    return <span key={index}>{index ? '\n' : ''}{url ? <a className="uca-chat__ranking-link" href={url.href} target="_blank" rel="noopener noreferrer">Consultar Ranking Brasil</a> : line}</span>;
-  });
+    output.push(<span key={index}>{index ? '\n' : ''}{url ? <a className="uca-chat__ranking-link" href={url.href} target="_blank" rel="noopener noreferrer">Consultar Ranking Brasil</a> : line}</span>);
+  }
+  return output;
 }
 
 function chatEndpoint() {
@@ -552,7 +594,7 @@ export function AssistenteUca() {
                   {messages.map((entry) => (
                     <div key={entry.id} className={`uca-chat__message${entry.role === 'user' ? ' uca-chat__message--visitor' : ''}`}>
                       <Avatar assistant={entry.role === 'assistant'} name={entry.role === 'assistant' ? 'Assistente UCA' : visitor.name} photo={entry.role === 'user' ? visitor.photo : undefined} />
-                      <div><span className="uca-chat__message-name">{entry.role === 'assistant' ? 'Assistente UCA' : visitor.name}</span><p className={entry.role === 'user' ? 'uca-chat__visitor-message' : 'uca-chat__assistant-message'}>{entry.role === 'assistant' ? assistantMessage(entry.text) : entry.text}</p></div>
+                      <div><span className="uca-chat__message-name">{entry.role === 'assistant' ? 'Assistente UCA' : visitor.name}</span>{entry.role === 'assistant' ? <div className="uca-chat__assistant-message">{assistantMessage(entry.text)}</div> : <p className="uca-chat__visitor-message">{entry.text}</p>}</div>
                     </div>
                   ))}
                   {pending && <div className="uca-chat__message" role="status"><Avatar assistant name="Assistente UCA" /><div><span className="uca-chat__message-name">Assistente UCA</span><p className="uca-chat__assistant-message">Preparando a resposta…</p></div></div>}

@@ -458,6 +458,12 @@ Revezamentos e outras marcas coletivas são apresentados separadamente e não de
 categoria atual. Provas combinadas usam a pontuação oficial quando disponível. O Gemini recebe
 a análise pronta e não escolhe marcas; a resposta contextual permanece disponível se ele falhar.
 
+Para melhores resultados individuais, o chat identifica atleta e prova inclusive quando a
+prova aparece antes do nome. A resposta destaca a melhor marca histórica e separa a melhor
+marca da categoria mais recente, com competição, data, colocação, equipe, vento e local quando
+disponíveis, seguida de um resumo dos desempenhos. A colocação da competição é distinta de
+ranking anual, da categoria ou histórico; vento não interpretável, como `si`, não vira `0,0`.
+
 #### Ranking Brasileiro Master no Assistente
 
 Use `Ranking brasileiro` para consultar explicitamente o ranking por marcas da fonte

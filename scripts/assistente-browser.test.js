@@ -356,6 +356,33 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   assert.equal(await text('.uca-chat__welcome h3'), 'Olá, Sem!');
   await resetPage();
 
+  await click('.uca-chat__launcher');
+  await setName('Douglas da Silva');
+  await button('Começar conversa');
+  const sportsMessage = 'Melhores resultados — Douglas Domingos de Almeida — Salto em Distância\n\nMelhor marca histórica — Salto em Distância: 6,16 m\nCategoria: M35\n- Competição: Troféu Brasil\n- Posição: 1º lugar\n- Vento: +0,3 m/s\n\nMelhor marca na categoria M55 — Salto em Distância: 4,61 m\nCategoria: M55\n- Competição: Brazil Master Games\n- Posição: 1º lugar\n\nResumo dos desempenhos\nA melhor marca histórica recuperada é de 6,16 m.\n\nFonte: https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/ (consulta: 30/12/2026, 12:11, horário de Brasília; tempo real).';
+  await cdp.eval(`window.__ucaChat.scenario = { status: 200, body: { message: ${JSON.stringify(sportsMessage)} } }; window.__ucaChat.mode = 'scenario'`);
+  await setMessage('quais os melhores resultados na prova de salto em distancia de Douglas Domingos de Almeida');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`Boolean(document.querySelector('.uca-chat__result-title'))`));
+  assert.equal(await text('.uca-chat__result-title'), 'Melhores resultados — Douglas Domingos de Almeida — Salto em Distância');
+  assert.deepEqual(await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__result-mark')).map((entry) => entry.textContent)`), ['6,16 m', '4,61 m']);
+  assert.deepEqual(await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__result-details li')).map((entry) => entry.textContent)`), ['Competição: Troféu Brasil', 'Posição: 1º lugar', 'Vento: +0,3 m/s', 'Competição: Brazil Master Games', 'Posição: 1º lugar']);
+  assert.equal(await text('.uca-chat__result-summary'), 'Resumo dos desempenhos');
+  assert.deepEqual(await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__result-section')).map((entry) => entry.textContent)`), ['Melhor marca histórica: 6,16 m', 'Melhor marca na categoria M55: 4,61 m']);
+  assert.deepEqual(await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__result-category')).map((entry) => entry.textContent)`), ['Categoria: M35', 'Categoria: M55']);
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__result-summary').nextElementSibling.querySelector('strong').textContent`), '6,16 m');
+  assert.equal(await text('.uca-chat__source-link'), 'API oficial de Atletismo Masters');
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__source-link').getAttribute('href')`), 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/');
+  assert.match(await text('.uca-chat__assistant-message'), /consulta: 30\/12\/2026, 12:11/);
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__result-title').tagName`), 'H4');
+  assert.equal(await cdp.eval(`document.querySelector('.uca-chat__result-summary').tagName`), 'H5');
+  for (const [width, height] of [[360, 640], [768, 1024], [1280, 720]]) {
+    await assertViewport(width, height);
+    assert.equal(await cdp.eval(`(() => { const message = document.querySelector('.uca-chat__assistant-message'); return message.scrollWidth <= message.clientWidth + 1 && document.querySelector('.uca-chat__result-mark').getBoundingClientRect().width > 0; })()`), true);
+  }
+  await cdp.eval(`window.__ucaChat.mode = 'success'`);
+  await resetPage();
+
   await open();
   await cdp.eval(`Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } })`);
   await button('Abrir câmera');
