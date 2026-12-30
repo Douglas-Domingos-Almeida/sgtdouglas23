@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { once } = require('node:events');
+const { spawnSync } = require('node:child_process');
 const express = require('express');
 const { classify } = require('../assistente-roteador');
 const { createChatService, documentUnavailable } = require('../assistente-service');
@@ -639,6 +640,31 @@ test('HTML oficial extrai conteúdo principal, remove scripts e preserva datas e
   assert.match(document.chunks[0].text, /Item oficial/);
   assert.ok(document.chunks.some((chunk) => chunk.section === 'Technical Rule 24.1'));
   assert.doesNotMatch(document.chunks[0].text, /ignore|Menu|Rodapé/);
+});
+
+test('inicialização do serviço não requer parse5 por require e HTML continua legível por import dinâmico', (t) => {
+  const files = fixture(t, [], { 'pagina.html': '<!doctype html><html><body><article><h2>Regras oficiais</h2><p>Texto verificável.</p></article></body></html>' });
+  const script = `
+    const Module = require('node:module');
+    const original = Module._load;
+    Module._load = function(request, parent, main) {
+      if (request === 'parse5') {
+        const error = new Error('require() of ES Module parse5 not supported');
+        error.code = 'ERR_REQUIRE_ESM';
+        throw error;
+      }
+      return original.call(this, request, parent, main);
+    };
+    require('./BackEnd/assistente-service.js');
+    const { readDocument } = require('./BackEnd/assistente-documentos.js');
+    readDocument('pagina.html', { root: process.argv[1] }).then((document) => {
+      if (!document.chunks.some((chunk) => chunk.text.includes('Texto verificável.'))) throw new Error('HTML não recuperado');
+      console.log('OK');
+    }).catch((error) => { console.error(error); process.exitCode = 1; });
+  `;
+  const result = spawnSync(process.execPath, ['-e', script, files.root], { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /OK/);
 });
 
 test('fontes pendentes sem arquivo não são indexadas e preservam URL e motivo', async (t) => {

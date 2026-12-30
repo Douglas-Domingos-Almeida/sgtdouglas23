@@ -2,7 +2,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createEmbedding, terms } = require('./assistente-embeddings');
-const { parse } = require('parse5');
 
 const categories = ['institutional', 'technical'];
 const publishers = ['WMA', 'World Athletics', 'CBAt', 'UCA'];
@@ -421,9 +420,10 @@ function chunksFor(text, page) {
   return chunks;
 }
 
-function htmlDocument(buffer) {
+async function htmlDocument(buffer) {
   const html = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
   if (!/<!doctype html|<html|<article/i.test(html.slice(0, 5000))) throw new Error('HTML inválido.');
+  const { parse } = await import('parse5');
   const tree = parse(html);
   const attr = (node, name) => node.attrs?.find((item) => item.name === name)?.value || '';
   const classes = (node) => attr(node, 'class').split(/\s+/);
@@ -499,7 +499,7 @@ async function readDocument(file, { root = docsDirectory, pdfParser } = {}) {
     if (!text || text.includes('\0')) throw new Error('TXT vazio ou inválido.');
     return { hash, chunks: chunksFor(text) };
   }
-  if (/\.html$/i.test(file)) return { hash, ...htmlDocument(buffer) };
+  if (/\.html$/i.test(file)) return { hash, ...await htmlDocument(buffer) };
   if (!buffer.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new Error('PDF inválido.');
   const Parser = pdfParser || require('pdf-parse').PDFParse;
   const parser = new Parser({ data: new Uint8Array(buffer), verbosity: 0 });
