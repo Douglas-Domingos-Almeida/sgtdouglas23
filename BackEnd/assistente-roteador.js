@@ -229,7 +229,8 @@ function rankingAthlete(message) {
   const explicit = message.match(/\b(?:nome(?:\s+do)?\s+atleta|atleta(?:\s+chamad[oa])?)\s*[:=]?\s+([^;!?]+)/iu);
   if (explicit) {
     const candidate = explicit[1].split(/\s+(?:na prova|no salto|em|categoria|ano|g[eê]nero|melhor|todas?)\b|\s*,/iu)[0].trim();
-    if (validName(candidate)) return candidate;
+    const name = validName(candidate);
+    if (name) return name;
   }
   return athleteName(message);
 }

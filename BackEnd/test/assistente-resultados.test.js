@@ -707,6 +707,26 @@ test('ranking brasileiro: intenção, gênero, todos os anos e acompanhamento pr
   assert.equal(classify('ano todos', [{ role: 'user', content: 'Ranking brasileiro: melhor marca M55 em 2026' }, { role: 'assistant', content: 'Informe a prova.' }]).query.year, 'todos');
 });
 
+test('ranking brasileiro: atleta explícito usa nome normalizado e preserva iniciais e homônimos', () => {
+  for (const [name, expected] of [
+    ['João da Silva.', 'João da Silva'],
+    ['João da Silva,', 'João da Silva'],
+    ['João da Silva!', 'João da Silva'],
+    ['João da Silva?', 'João da Silva'],
+    ['João da Silva.,', 'João da Silva'],
+    ['João A. Santos.', 'João A. Santos'],
+    ['João Silva A.', 'João Silva A.'],
+    ['João Silva B.', 'João Silva B.'],
+    ['João Silva A!', 'João Silva A'],
+    ['João Silva B?', 'João Silva B']
+  ]) {
+    const route = classify(`Ranking brasileiro: atleta ${name}`);
+    assert.equal(route.query.rankingBrasil, true, name);
+    assert.equal(route.query.athlete, expected, name);
+    assert.equal(route.query.atleta, expected, name);
+  }
+});
+
 test('URL pública do ranking usa URLSearchParams e preserva filtros, modos e escopos amplos', () => {
   for (const [filters, mode, expected] of [
     [{ gender: 'M', category: 'M55', event: 'Salto em Distância', year: '2026' }, 'melhor_marca', 'melhor-marca=1&genero=M&categoria=M55&prova=Salto+em+Dist%C3%A2ncia&ano=2026'],
