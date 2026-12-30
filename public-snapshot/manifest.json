@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "mysql",
-  "generatedAt": "2026-12-23T00:31:16.628Z",
+  "generatedAt": "2026-12-30T15:29:52.262Z",
   "collections": {
     "depoimentos": {
       "path": "dados/depoimentos.json",
@@ -30,5 +30,5 @@
     }
   },
   "media": [],
-  "manifestHash": "791cdd0bcb1a754aebf8c6681be827b3ceb15e31662a74e8052f04794eeca6a0"
+  "manifestHash": "efcd858dd1d1a9fccc5fa1c87b59eb8f8b754f484732313dfb29873fe614437e"
 }
