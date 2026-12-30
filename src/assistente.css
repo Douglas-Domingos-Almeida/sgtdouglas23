@@ -729,6 +729,21 @@
   overflow-wrap: anywhere;
 }
 
+.uca-chat__result-title,
+.uca-chat__result-summary {
+  display: block;
+  margin: 0;
+  color: var(--uca-burgundy-dark);
+  font-weight: 700;
+}
+
+.uca-chat__result-title { font-size: 1rem; }
+.uca-chat__result-section { display: block; margin: 0; font-size: inherit; font-weight: 400; }
+.uca-chat__result-mark { color: var(--uca-burgundy-dark); font-size: 1.25rem; }
+.uca-chat__result-category { color: var(--uca-burgundy-dark); }
+.uca-chat__result-details { margin: 0; padding-left: 18px; }
+.uca-chat__result-details li { padding-left: 2px; }
+
 .uca-chat__ranking-link {
   color: var(--uca-burgundy-dark);
   font-weight: 700;
