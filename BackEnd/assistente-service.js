@@ -1,5 +1,5 @@
 const { classify, normalize, redactPersonal } = require('./assistente-roteador');
-const { createResultsService, unavailable: resultsUnavailable, baseUrl: resultsUrl, rankingLinks, sportsPresentation, individualResults, sportsEmpty, recordEvidencePresentation } = require('./assistente-resultados');
+const { createResultsService, unavailable: resultsUnavailable, baseUrl: resultsUrl, rankingLinks, historicalCompetitionUrl, sportsPresentation, individualResults, sportsEmpty, recordEvidencePresentation } = require('./assistente-resultados');
 const { createDocumentService, categories: documentCategories, citation: documentCitation, externalAdoptionQuestion, jumpRulesQuestion, jumpRuleScope, jumpRuleEvidence } = require('./assistente-documentos');
 const { createGeminiProvider, createWebSearch, explicitWebRequest, shouldSearch, webContext, withWebSources, webUnavailable, parseRankingIntent, rankingIntentSchema, rankingIntentInstructions } = require('./assistente-langchain');
 
@@ -499,7 +499,9 @@ function createChatService({ apiKey, model = defaultModel, getPublicData = async
       if (retrieved.status === 'clarify') {
         const note = route.query.operation === 'records' && evidence.length
           ? `\n\n${recordEvidencePresentation(evidence).join('\n')}` : '';
-        return reply(200, { message: withSportsSource(`${retrieved.message}${note}`, rankingLinks(retrieved).length ? retrieved : undefined) }, headers);
+        const source = route.query.historicalCompetitions && !rankingLinks(retrieved).length
+          ? { ...retrieved, rankingLinks: [historicalCompetitionUrl(route.query)] } : retrieved;
+        return reply(200, { message: withSportsSource(`${retrieved.message}${note}`, rankingLinks(source).length ? source : undefined) }, headers);
       }
       if (retrieved.status === 'ambiguous') {
         const names = Array.isArray(retrieved.candidates) ? retrieved.candidates.slice(0, 8).filter((name) => typeof name === 'string').map((name) => name.slice(0, 100)) : [];

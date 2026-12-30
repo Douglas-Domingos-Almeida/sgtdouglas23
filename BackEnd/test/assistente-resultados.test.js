@@ -3,7 +3,7 @@ const test = require('node:test');
 const { once } = require('node:events');
 const express = require('express');
 const { classify } = require('../assistente-roteador');
-const { createResultsService, unavailable, rankingPublicUrl } = require('../assistente-resultados');
+const { createResultsService, unavailable, rankingPublicUrl, historicalCompetitionUrl, athleteHistoryUrl, rankingLinks } = require('../assistente-resultados');
 const { createChatService } = require('../assistente-service');
 const { createChatRouter } = require('../assistente-api');
 
@@ -764,7 +764,7 @@ test('roteamento distingue ranking anual de competição e encaminha posição a
   assert.equal(classify(`Histórico de ${name}`).query.rankingBrasil, undefined);
 });
 
-test('chat integra link público ao ranking geral e preserva histórico sem link', async () => {
+test('chat integra links públicos distintos para ranking geral e histórico individual', async () => {
   const name = 'Douglas Domingos de Almeida';
   const fixture = rankingFixture([rankingRow('A', '5,42'), rankingRow(name, '4,61', { ranking_year: '2026 (#2)' })], { names: [name], performance: [rankingRow(name, '4,61')] });
   const instance = chat({ retrieveResults: fixture.retrieve });
@@ -777,7 +777,102 @@ test('chat integra link público ao ranking geral e preserva histórico sem link
   assert.equal(fixture.calls.at(-1).searchParams.has('competicao'), false);
   const historical = chat({ retrieveResults: individualService(douglasRows()).retrieve });
   const history = await historical.send(`Histórico de ${name}`);
-  assert.doesNotMatch(history.body.message, /Consultar Ranking Brasil/);
+  assert.match(history.body.message, /Consultar Ranking Brasil: https:\/\/atletismomasters\.com\.br\/ranking-brasil\/historico-do-atleta\/\?atleta=Douglas\+Domingos\+de\+Almeida&melhor-marca=0/);
+});
+
+test('links públicos: resultados históricos com e sem competição preservam apenas filtros comprovados', async () => {
+  const root = 'https://atletismomasters.com.br/ranking-brasil/resultados-historicos/';
+  assert.equal(historicalCompetitionUrl(), root);
+  assert.equal(historicalCompetitionUrl({ competition: 'Troféu Brasil', year: '2026', category: 'M55', event: 'Salto em Distância', gender: 'M' }),
+    `${root}?competicao=Trof%C3%A9u+Brasil`);
+  assert.equal(historicalCompetitionUrl({ year: '2026', category: 'M55', event: 'Salto em Distância', gender: 'M' }),
+    `${root}?ano=2026&categoria=M55&prova=Salto+em+Dist%C3%A2ncia`);
+  const fixture = rankingFixture([rankingRow()]);
+  const instance = chat({ retrieveResults: fixture.retrieve });
+  const bare = await instance.send('Resultados históricos das competições');
+  assert.match(bare.body.message, /informe o nome do atleta ou, para um ranking/i);
+  assert.ok(bare.body.message.includes(`Consultar Ranking Brasil: ${root}`));
+  assert.equal(fixture.calls.length, 0);
+  const named = await instance.send('Resultados da competição Troféu Brasil');
+  assert.ok(named.body.message.includes(`Consultar Ranking Brasil: ${root}?competicao=Trof%C3%A9u+Brasil`));
+  assert.equal(fixture.calls.length, 1);
+  assert.equal(fixture.calls[0].pathname.endsWith('/results'), true);
+  assert.equal(fixture.calls[0].searchParams.get('type'), 'resultados-historicos');
+  assert.equal(fixture.calls[0].searchParams.get('filter'), 'brasil');
+  assert.equal(fixture.calls[0].searchParams.get('competicao'), 'Troféu Brasil');
+  assert.equal(fixture.calls[0].searchParams.has('melhor-marca'), false);
+  assert.deepEqual(rankingLinks({ endpoint: 'results', filtros: { competition: 'Troféu Brasil' } }), [`${root}?competicao=Trof%C3%A9u+Brasil`]);
+  const scoped = await instance.send('Resultados históricos das competições em 2026 no salto em distância');
+  assert.ok(scoped.body.message.includes(`Consultar Ranking Brasil: ${root}?ano=2026&prova=Salto+em+Dist%C3%A2ncia`));
+  assert.equal(fixture.calls.at(-1).searchParams.get('type'), 'geral');
+  assert.equal(fixture.calls.at(-1).searchParams.get('ano'), '2026');
+  assert.equal(fixture.calls.at(-1).searchParams.get('prova'), 'Salto em Distância');
+  assert.equal(fixture.calls.at(-1).searchParams.has('competicao'), false);
+});
+
+test('links públicos: histórico do atleta usa nome validado, modos 1 e 0 e codificação segura', async () => {
+  const name = 'Douglas Domingos de Almeida';
+  const fixture = individualService(douglasRows());
+  const instance = chat({ retrieveResults: fixture.retrieve });
+  for (const [question, mode] of [[`Histórico de ${name}`, '0'], [`Qual a melhor marca de ${name}?`, '1'],
+    [`Ranking brasileiro: atleta ${name}, todas as marcas`, '0'], [`Ranking brasileiro: atleta ${name}, melhor marca`, '1']]) {
+    const reply = await instance.send(question);
+    assert.equal(reply.status, 200, question);
+    assert.ok(reply.body.message.includes(`Consultar Ranking Brasil: https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=Douglas+Domingos+de+Almeida&melhor-marca=${mode}`), question);
+  }
+  assert.ok(fixture.calls.filter((url) => url.pathname.endsWith('/athletes/performance')).every((url) => url.searchParams.get('athlete') === name));
+  assert.ok(fixture.calls.filter((url) => url.pathname.endsWith('/athletes/performance')).every((url) => url.searchParams.get('melhor_marca') === '0'));
+  for (const [name, encoded] of [['João A. Santos', 'Jo%C3%A3o+A.+Santos'], ["João D'Ávila", 'Jo%C3%A3o+D%27%C3%81vila'],
+    ['João D’Ávila', 'Jo%C3%A3o+D%E2%80%99%C3%81vila']]) {
+    const canonical = name;
+    const local = individualService([rankingRow(canonical)], { names: [canonical] });
+    const result = await local.retrieve(classify(`Histórico de ${name}`).query);
+    assert.equal(result.status, 'found', name);
+    assert.equal(result.rankingLinks[0], `https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=${encoded}&melhor-marca=0`);
+    assert.equal(new URL(result.rankingLinks[0]).searchParams.get('atleta'), canonical);
+  }
+  assert.equal(new URL(athleteHistoryUrl('João D’Ávila & Santos', 1)).searchParams.get('atleta'), 'João D’Ávila & Santos');
+  assert.equal(athleteHistoryUrl('João\nSilva', 1), '');
+});
+
+test('links públicos: nomes semelhantes usam o nome canônico e homônimos não geram link arbitrário', async () => {
+  const canonical = 'João Silva Almeida';
+  const local = individualService([rankingRow(canonical)], { names: [canonical] });
+  const unique = await local.retrieve(classify('Histórico de João Silva').query);
+  assert.equal(unique.filtros.athlete, canonical);
+  assert.equal(new URL(unique.rankingLinks[0]).searchParams.get('atleta'), canonical);
+  const similar = individualService([rankingRow('João Silva A')], { names: ['João Silva A', 'João Silva B'] });
+  const ambiguous = await similar.retrieve(classify('Histórico de João Silva').query);
+  assert.equal(ambiguous.status, 'ambiguous');
+  assert.deepEqual(rankingLinks(ambiguous), []);
+  assert.equal(similar.calls.length, 1);
+  const variants = individualService([rankingRow('João Silva')], { names: ['João Silva', 'Joao Silva'] });
+  const variant = await variants.retrieve(classify('Histórico de João Silva').query);
+  assert.equal(variant.status, 'found');
+  assert.deepEqual(rankingLinks(variant), []);
+  const exact = individualService([rankingRow('João Silva A')], { names: ['João Silva A', 'João Silva B'] });
+  const resolved = await exact.retrieve(classify('Histórico de João Silva A').query);
+  assert.equal(new URL(resolved.rankingLinks[0]).searchParams.get('atleta'), 'João Silva A');
+  const chatResult = await chat({ retrieveResults: similar.retrieve }).send('Histórico de João Silva');
+  assert.doesNotMatch(chatResult.body.message, /Consultar Ranking Brasil/);
+});
+
+test('links públicos: backend aceita somente as rotas oficiais e preserva ranking geral', () => {
+  const root = 'https://atletismomasters.com.br/ranking-brasil/';
+  const general = `${root}?melhor-marca=1&genero=W&categoria=W30&prova=100m&ano=todos`;
+  const historical = `${root}resultados-historicos/`;
+  const individual = `${root}historico-do-atleta/?atleta=Jo%C3%A3o+A.+Santos&melhor-marca=0`;
+  assert.deepEqual(rankingLinks({ rankingLinks: [general, historical, individual, individual] }), [general, historical, individual]);
+  assert.deepEqual(rankingLinks({ rankingLinks: [
+    'https://evil.example/ranking-brasil/', 'http://atletismomasters.com.br/ranking-brasil/?x=1',
+    'https://atletismomasters.com.br@evil.example/ranking-brasil/', 'https://atletismomasters.com.br/ranking-brasil/outra/',
+    `${root}historico-do-atleta/?atleta=Joao&melhor-marca=2`, `${root}historico-do-atleta/?atleta=Joao`,
+    `${root}historico-do-atleta/?atleta=Joao&melhor-marca=1&url=https://evil.example`,
+    `${root}historico-do-atleta/?atleta=Joao&atleta=Maria&melhor-marca=1`,
+    `${root}resultados-historicos/?url=https://evil.example`, `${root}resultados-historicos/?competicao=A&competicao=B`,
+    `${root}resultados-historicos/#evil`, `${root}historico-do-atleta/?atleta=Joao&melhor-marca=1#evil`
+  ] }), []);
+  assert.equal(rankingPublicUrl({ gender: 'W', category: 'W30', event: '100m', year: 'todos' }, 1), general);
 });
 
 test('ranking anual consulta cada ano disponível e publica link com ano=todos', async () => {

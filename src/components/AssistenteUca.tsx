@@ -19,6 +19,20 @@ const chatErrorNotice = 'Não foi possível responder agora. Verifique sua conex
 
 type ChatEntry = { id: number; role: 'user' | 'assistant'; text: string };
 
+function rankingChatLink(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== 'https://atletismomasters.com.br' || url.username || url.password || url.hash) return null;
+    if (url.pathname === '/ranking-brasil/' && url.search) return { url, label: 'Consultar Ranking Brasil' };
+    if (url.pathname === '/ranking-brasil/resultados-historicos/' && ['competicao', 'ano', 'categoria', 'prova'].every((key) => url.searchParams.getAll(key).length <= 1)
+      && [...url.searchParams.keys()].every((key) => ['competicao', 'ano', 'categoria', 'prova'].includes(key))) return { url, label: 'Consultar Resultados Históricos' };
+    if (url.pathname === '/ranking-brasil/historico-do-atleta/' && url.searchParams.get('atleta')?.trim()
+      && ['0', '1'].includes(url.searchParams.get('melhor-marca') || '') && url.searchParams.getAll('atleta').length === 1
+      && url.searchParams.getAll('melhor-marca').length === 1 && [...url.searchParams.keys()].every((key) => ['atleta', 'melhor-marca'].includes(key))) return { url, label: 'Consultar Histórico do Atleta' };
+  } catch { return null; }
+  return null;
+}
+
 function assistantMessage(text: string) {
   const lines = text.split('\n');
   const results = lines.some((line) => /^Melhores resultados — .+/.test(line));
@@ -63,11 +77,9 @@ function assistantMessage(text: string) {
       output.push(<span key={index}>{index ? '\n' : ''}{parts.map((part, partIndex) => /^\d+[.,]\d+\s*m$/.test(part) ? <strong key={partIndex}>{part}</strong> : part)}</span>);
       continue;
     }
-    const match = /^Consultar Ranking Brasil: (https:\/\/atletismomasters\.com\.br\/ranking-brasil\/\?[^\s]+)$/.exec(line);
-    let url: URL | undefined;
-    if (match) { try { url = new URL(match[1]); } catch { output.push(<span key={index}>{index ? '\n' : ''}{line}</span>); continue; } }
-    if (url && (url.origin !== 'https://atletismomasters.com.br' || url.pathname !== '/ranking-brasil/' || url.username || url.password || url.hash)) url = undefined;
-    output.push(<span key={index}>{index ? '\n' : ''}{url ? <a className="uca-chat__ranking-link" href={url.href} target="_blank" rel="noopener noreferrer">Consultar Ranking Brasil</a> : line}</span>);
+    const match = /^(?:Consultar Ranking Brasil|Consultar Resultados Históricos|Consultar Histórico do Atleta): (https:\/\/atletismomasters\.com\.br\/ranking-brasil\/[^\s]*)$/.exec(line);
+    const link = match ? rankingChatLink(match[1]) : null;
+    output.push(<span key={index}>{index ? '\n' : ''}{link ? <a className="uca-chat__ranking-link" href={link.url.href} target="_blank" rel="noopener noreferrer">{link.label}</a> : line}</span>);
   }
   return output;
 }

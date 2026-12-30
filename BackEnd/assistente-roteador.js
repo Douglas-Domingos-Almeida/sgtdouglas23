@@ -370,6 +370,8 @@ function classify(message, history = []) {
   const winner = /\b(?:quem venceu|quem ganhou|quem foi o vencedor|quais atletas venceram|quais atletas ganharam)\b/i.test(value);
   const classification = /\bclassificac(?:ao|oes)\b/.test(value);
   const historical = /\b(?:ranking historico|historico de rankings?|ranking de todos os anos|todos os anos|todas as edicoes|historico geral|historico de resultados)\b/.test(value);
+  const historicalCompetitions = /\b(?:resultados?\s+hist[oó]ric[oa]s?|hist[oó]rico\s+(?:de\s+)?resultados?)\b/i.test(message)
+    && /\bcompeti[cç][oõ]es\b/i.test(message);
   const priorIntent = followup ? { ...sportsIntent(previousUser.content), operation: contextual?.query?.operation || sportsIntent(previousUser.content).operation } : {};
   const athletes = comparisonAthletes(message);
   const operation = intent.operation || (intent.groupBy === 'year' && athlete && /\bresultados?\b/.test(value) ? 'history' : inherit ? priorIntent.operation : undefined);
@@ -400,6 +402,7 @@ function classify(message, history = []) {
       ...(ambiguousAthlete ? { athleteAmbiguous: true } : {}),
       ...(presentation ? { presentation } : {}),
       ...(personalRecord ? { personalRecord: true } : {}),
+      ...(historicalCompetitions ? { historicalCompetitions: true } : {}),
       best: winner || intent.best || personalRecord || /\b(?:recorde|recordes|ranking|classificac(?:ao|oes))\b/i.test(value) ? true : /\btodas(?: as)? marcas?\b/i.test(value) ? false : undefined
     }
   };

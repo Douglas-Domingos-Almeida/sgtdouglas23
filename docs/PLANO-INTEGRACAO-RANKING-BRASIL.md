@@ -31,6 +31,14 @@ Base: `https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/`. A [raiz 
 | `GET athletes?filter=brasil&type=historico-atleta&q=<nome>&per_page=25` | Sugestões por nome. A página oficial solicita após pelo menos dois caracteres. |
 | `GET athletes/performance?filter=brasil&type=historico-atleta&athlete=<nome>&melhor_marca=0` | Descoberta de provas/categorias/anos e marcas. A API não respeitou `per_page=3` em amostra da auditoria. |
 | `GET results?filter=brasil&type=geral&...&melhor_marca=1|0&per_page=1000` | Ranking geral por escopo. Não há filtro confiável por nome nesse endpoint. |
+| `GET results?filter=brasil&type=resultados-historicos&competicao=<nome>` | Resultados históricos de competições; continua sendo a API de dados, não a página pública. |
+
+### Links públicos nas respostas
+
+- Ranking geral: `https://atletismomasters.com.br/ranking-brasil/?melhor-marca=1&genero=W&categoria=W30&prova=100m&ano=todos`. O construtor existente continua usando `URLSearchParams` e `M`/`W`/`X`.
+- Resultados históricos: `https://atletismomasters.com.br/ranking-brasil/resultados-historicos/`. Quando há competição, conserva somente `competicao`, comprovada isoladamente; sem competição, pode conservar `ano`, `categoria` e `prova` quando informados. A combinação com competição não é presumida: a página pode remover filtros incompatíveis.
+- Histórico individual: `https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=<nome>&melhor-marca=1|0`. O nome é o canônico resolvido pela API; `1` corresponde ao pedido de melhor marca e `0` ao histórico/todas as marcas. A consulta de dados permanece inalterada, inclusive quando recupera todas as marcas para calcular a melhor.
+- O backend e o frontend aceitam somente essas rotas oficiais. Homônimos não resolvidos não geram link individual; a resposta pede esclarecimento.
 
 ### Descobertas verificadas
 

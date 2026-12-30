@@ -4,6 +4,9 @@ const { category: categoryValue, year: yearValue, position, ranked, mark, isTeam
 
 const baseUrl = 'https://atletismomasters.com.br/wp-json/atletismo-rankings/v1/';
 const rankingPublicBase = 'https://atletismomasters.com.br/ranking-brasil/';
+const historicalCompetitionPath = '/ranking-brasil/resultados-historicos/';
+const athleteHistoryPath = '/ranking-brasil/historico-do-atleta/';
+const historicalCompetitionParams = new Set(['competicao', 'ano', 'categoria', 'prova']);
 const unavailable = 'Não foi possível consultar a fonte oficial de resultados de atletismo neste momento. Tente novamente em instantes.';
 const clarification = 'Para consultar resultados, informe o nome do atleta ou, para um ranking, a prova ou competição e, se possível, o ano e a categoria.';
 const rankingModeClarification = 'Deseja melhor marca ou todas as marcas no Ranking Brasileiro Master?';
@@ -151,8 +154,7 @@ function rankingCategory(value) {
 function rankingPublicUrl(filters = {}, mode) {
   const url = new URL(rankingPublicBase);
   const params = new URLSearchParams();
-  const selectedMode = mode === 0 || mode === '0' || mode === 'todas_marcas' || mode === false ? '0'
-    : mode === 1 || mode === '1' || mode === 'melhor_marca' || mode === true ? '1' : null;
+  const selectedMode = publicRankingMode(mode);
   if (selectedMode) params.set('melhor-marca', selectedMode);
   const gender = rankingGender(filters.gender) || rankingGender(filters.category?.[0]);
   if (gender) params.set('genero', gender);
@@ -163,10 +165,74 @@ function rankingPublicUrl(filters = {}, mode) {
   return url.href;
 }
 
+function publicRankingMode(mode) {
+  return mode === 0 || mode === '0' || mode === 'todas_marcas' || mode === false ? '0'
+    : mode === 1 || mode === '1' || mode === 'melhor_marca' || mode === true ? '1' : null;
+}
+
+function historicalCompetitionUrl(filters = {}) {
+  const url = new URL(rankingPublicBase);
+  url.pathname = historicalCompetitionPath;
+  const params = new URLSearchParams();
+  if (typeof filters.competition === 'string' && filters.competition.trim()) params.set('competicao', filters.competition.trim());
+  else {
+    if (/^\d{4}$/.test(String(filters.year || ''))) params.set('ano', String(filters.year));
+    if (rankingCategory(filters.category)) params.set('categoria', rankingCategory(filters.category));
+    if (typeof filters.event === 'string' && filters.event.trim()) params.set('prova', filters.event.trim());
+  }
+  url.search = params.toString();
+  return url.href;
+}
+
+function athleteHistoryUrl(name, mode = 0) {
+  if (typeof name !== 'string' || !name.trim() || /[\u0000-\u001f\u007f]/u.test(name)) return '';
+  const selectedMode = publicRankingMode(mode);
+  if (!selectedMode) return '';
+  const url = new URL(rankingPublicBase);
+  url.pathname = athleteHistoryPath;
+  url.search = new URLSearchParams({ atleta: name.trim(), 'melhor-marca': selectedMode }).toString();
+  return url.href;
+}
+
+function athleteHistoryMode(query = {}) {
+  const mode = rankingMode(query);
+  if (mode !== null) return mode;
+  if (query.rankingBrasil) return null;
+  return query.operation === 'best' || query.personalRecord || query.bestScope ? 1 : 0;
+}
+
+function athleteHistoryLink(query, name) {
+  if (!name || query.rankingPosition || query.classification || query.athleteAmbiguous
+    || ['compare', 'records', 'relay', 'count', 'evolution', 'average', 'classification'].includes(query.operation)) return '';
+  const mode = athleteHistoryMode(query);
+  return mode === null ? '' : athleteHistoryUrl(name, mode);
+}
+
+function isRankingPublicUrl(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    if (url.origin !== new URL(rankingPublicBase).origin || url.username || url.password || url.hash) return false;
+    if (url.pathname === new URL(rankingPublicBase).pathname) return Boolean(url.search);
+    if (url.pathname === historicalCompetitionPath) return [...url.searchParams.keys()].every((key) => historicalCompetitionParams.has(key))
+      && [...historicalCompetitionParams].every((key) => url.searchParams.getAll(key).length <= 1);
+    if (url.pathname === athleteHistoryPath) return [...url.searchParams.keys()].every((key) => ['atleta', 'melhor-marca'].includes(key))
+      && Boolean(url.searchParams.get('atleta')?.trim()) && ['0', '1'].includes(url.searchParams.get('melhor-marca'))
+      && url.searchParams.getAll('atleta').length === 1 && url.searchParams.getAll('melhor-marca').length === 1;
+    return false;
+  } catch { return false; }
+}
+
 function rankingLinks(source) {
-  if (Array.isArray(source?.rankingLinks)) return [...new Set(source.rankingLinks.filter((entry) => typeof entry === 'string' && entry.startsWith(rankingPublicBase + '?')))];
-  if (source?.endpoint !== 'results' || !(source.filtros?.ranking || source.filtros?.rankingBrasil || source.filtros?.operation === 'best')) return [];
+  if (Array.isArray(source?.rankingLinks)) return [...new Set(source.rankingLinks.filter(isRankingPublicUrl))];
+  if (source?.endpoint === 'athletes/performance') {
+    const url = athleteHistoryLink(source.filtros || {}, source.filtros?.athlete);
+    return url ? [url] : [];
+  }
+  if (source?.endpoint !== 'results') return [];
   const filters = source.filtros;
+  if ((filters?.competition || filters?.historicalCompetitions) && !filters.ranking && !filters.rankingBrasil) return [historicalCompetitionUrl(filters)];
+  if (!(filters?.ranking || filters?.rankingBrasil || filters?.operation === 'best')) return [];
   return [rankingPublicUrl(filters, rankingMode(filters) ?? filters.best ?? (filters.operation === 'best' || filters.ranking && !filters.athlete && !filters.team && !filters.top && !filters.historical ? true : false))];
 }
 
@@ -348,7 +414,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
     return { body: clean, fetchedAt, cache: { hit: false, idadeSegundos: 0, ttlSegundos: cache?.ttlSeconds } };
   }
 
-  function format(rows, query, endpoint, total, metadata, rankingPool) {
+  function format(rows, query, endpoint, total, metadata, rankingPool, athleteLinkEligible = true) {
     const all = deduplicate(rows);
     const sanitizedAll = all.map(safeRow).filter(Boolean);
     const sanitized = sanitizedAll.slice(0, contextRows);
@@ -365,8 +431,10 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
     }
     const ranking = rankingRows(rankingPool ? rankingPool.map(safeRow).filter(Boolean) : sanitizedAll, query);
     const analysis = query.operation === 'best' && query.athlete && !query.groupBy ? individualAnalysis(sanitizedAll, query.athlete) : undefined;
-    const links = endpoint === 'results' && (query.ranking || query.rankingBrasil || query.operation === 'best') && !query.competition
-      ? [rankingPublicUrl(query, rankingMode(query) ?? query.best ?? apiBest(query))] : [];
+    const links = endpoint === 'athletes/performance' && athleteLinkEligible ? [athleteHistoryLink(query, query.athlete)].filter(Boolean)
+      : endpoint === 'results' && (query.competition || query.historicalCompetitions) && !query.ranking && !query.rankingBrasil ? [historicalCompetitionUrl(query)]
+      : endpoint === 'results' && (query.ranking || query.rankingBrasil || query.operation === 'best') && !query.competition
+        ? [rankingPublicUrl(query, rankingMode(query) ?? query.best ?? apiBest(query))] : [];
     return {
       status: sanitized.length ? 'found' : 'empty', fonte: baseUrl, endpoint, consultadoEm: new Date(metadata.fetchedAt).toISOString(),
       filtros: query, quantidadeRetornada: count, quantidadeNoContexto: sanitized.length, parcial: truncated,
@@ -375,7 +443,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
       ...(metadata?.paginasConsultadas ? { paginasConsultadas: metadata.paginasConsultadas } : {}),
       ...(Number.isInteger(total) ? { totalInformado: total } : {}),
       ...(metadata?.limiteChamadas ? { limiteChamadas: true } : {}),
-      ...(links.length ? { rankingLinks: links } : {}),
+      ...(links.length || endpoint === 'athletes/performance' && !athleteLinkEligible ? { rankingLinks: links } : {}),
       ...(analysis ? { analiseIndividual: analysis } : {}),
       ...(query.athlete && (query.operation === 'history' && query.groupBy === 'year' || query.bestScope === 'historical') ? { resumoAnual: annualSummary(sanitizedAll) } : {}),
       ...(query.rankingBrasil ? { escopos: rankingScopes(sanitizedAll), ...(query.athlete ? { melhores: bestRankingRows(sanitizedAll) } : {}) } : {}),
@@ -434,6 +502,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
       ...(query.personalRecord ? { personalRecord: true } : {}),
       ...(query.comparisonScope ? { comparisonScope: query.comparisonScope } : {}),
       ...(query.ranking ? { ranking: true } : {}), ...(query.historical ? { historical: true } : {}),
+      ...(query.historicalCompetitions ? { historicalCompetitions: true } : {}),
       ...(query.classification ? { classification: true } : {}),
       ...(Number.isInteger(query.top) && query.top > 0 && query.top <= 100 ? { top: query.top } : {}),
       ...(query.rankingBrasil ? { rankingBrasil: true, tipoConsulta: query.tipoConsulta || null, rankingPosition: Boolean(query.rankingPosition) } : {})
@@ -487,6 +556,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
       const names = namesRead.body.data.map(option).filter(Boolean);
       const unique = [...new Set(names)];
       const exact = unique.find((name) => name === filters.athlete) || unique.find((name) => normalize(name) === normalize(filters.athlete));
+      const athleteLinkEligible = (name) => unique.filter((entry) => normalize(entry) === normalize(name)).length === 1;
       if (!unique.length) return { status: 'empty', fonte: baseUrl, consultadoEm: new Date(namesRead.fetchedAt).toISOString(), filtros: filters, resultados: [], cache: namesRead.cache };
       if (!exact && unique.length !== 1) {
         const hasScope = filters.event || filters.year || filters.category || filters.competition;
@@ -500,7 +570,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
           }
           if (matches.length === 1) {
             filters.athlete = matches[0].name;
-            return format(matches[0].rows, filters, 'athletes/performance', matches[0].candidate.body.meta.total, matches[0].candidate);
+            return format(matches[0].rows, filters, 'athletes/performance', matches[0].candidate.body.meta.total, matches[0].candidate, undefined, athleteLinkEligible(filters.athlete));
           }
         }
         return { status: 'ambiguous', candidates: unique.slice(0, 8), fonte: baseUrl, consultadoEm: new Date(namesRead.fetchedAt).toISOString(), cache: namesRead.cache };
@@ -513,7 +583,7 @@ function createResultsService({ fetchImpl = fetch, now = () => new Date(), timeo
       if (query.operation === 'classification' || query.classification) rows.sort((a, b) => (position(a.position || a.position_number) ?? Infinity) - (position(b.position || b.position_number) ?? Infinity));
       else if (query.operation === 'history') rows.sort(query.groupBy === 'year' ? yearHistoryRows : chronologicalRows);
       else rows.sort((a, b) => dateOrder(b).localeCompare(dateOrder(a)));
-      return format(rows, filters, 'athletes/performance', result.body.meta.total, result);
+      return format(rows, filters, 'athletes/performance', result.body.meta.total, result, undefined, athleteLinkEligible(filters.athlete));
     }
 
     async function retrieveRanking(filters, query, signal) {
@@ -1210,4 +1280,4 @@ function sportsPresentation(source, answer) {
   return [explanation, ...lines].filter(Boolean).join('\n\n');
 }
 
-module.exports = { createResultsService, unavailable, clarification, baseUrl, rankingPublicUrl, rankingLinks, ResultsError, sportsPresentation, sportsExplanation, individualResults, sportsEmpty, recordEvidencePresentation };
+module.exports = { createResultsService, unavailable, clarification, baseUrl, rankingPublicUrl, historicalCompetitionUrl, athleteHistoryUrl, rankingLinks, ResultsError, sportsPresentation, sportsExplanation, individualResults, sportsEmpty, recordEvidencePresentation };

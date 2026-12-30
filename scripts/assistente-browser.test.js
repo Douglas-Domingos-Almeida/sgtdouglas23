@@ -346,6 +346,28 @@ test('fotografias reais, prévia efetiva, orientação, avatar e sessão no Chro
   assert.equal(await cdp.eval(`new URL(document.querySelector('.uca-chat__ranking-link').href).searchParams.get('ano')`), '2026');
   await cdp.eval(`document.querySelector('.uca-chat__ranking-link').focus()`);
   assert.equal(await cdp.eval(`document.activeElement.className`), 'uca-chat__ranking-link');
+  const publicLinks = [
+    'https://atletismomasters.com.br/ranking-brasil/resultados-historicos/',
+    'https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=Jo%C3%A3o+D%27%C3%81vila&melhor-marca=1',
+    'https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=Douglas+Domingos+de+Almeida&melhor-marca=0'
+  ];
+  const publicMessage = publicLinks.map((url) => `Consultar Ranking Brasil: ${url}`).join('\n')
+    + '\nConsultar Ranking Brasil: https://evil.example/ranking-brasil/'
+    + '\nConsultar Ranking Brasil: https://atletismomasters.com.br/ranking-brasil/historico-do-atleta/?atleta=Joao&melhor-marca=2';
+  await cdp.eval(`window.__ucaChat.scenario = { status: 200, body: { message: ${JSON.stringify(publicMessage)} } }; window.__ucaChat.mode = 'scenario'`);
+  await setMessage('Links públicos');
+  await click('.uca-chat__send');
+  await wait(() => cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1)?.querySelectorAll('a').length === 3`));
+  assert.deepEqual(await cdp.eval(`Array.from(Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1).querySelectorAll('a')).map((entry) => [entry.textContent, entry.getAttribute('href'), entry.target, entry.rel])`),
+    publicLinks.map((url, index) => [['Consultar Resultados Históricos', 'Consultar Histórico do Atleta', 'Consultar Histórico do Atleta'][index], url, '_blank', 'noopener noreferrer']));
+  assert.equal(await cdp.eval(`new URL(Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1).querySelectorAll('a')[1].href).searchParams.get('atleta')`), "João D'Ávila");
+  assert.match(await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1).textContent`), /evil\.example/);
+  await cdp.eval(`Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1).querySelector('a').focus()`);
+  assert.equal(await cdp.eval(`document.activeElement.textContent`), 'Consultar Resultados Históricos');
+  for (const [width, height] of [[360, 640], [768, 1024], [1280, 720]]) {
+    await assertViewport(width, height);
+    assert.equal(await cdp.eval(`Array.from(Array.from(document.querySelectorAll('.uca-chat__assistant-message')).at(-1).querySelectorAll('a')).every((entry) => entry.scrollWidth <= entry.clientWidth + 1)`), true);
+  }
   await cdp.eval(`window.__ucaChat.mode = 'success'`);
   await resetPage();
   await click('.uca-chat__launcher');
